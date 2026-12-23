@@ -58,6 +58,8 @@ const ADD_PANE_BOX: CSSProperties = { height: 26, padding: '0 4px 0 10px' };
  * above.
  */
 const GEAR_BOX: CSSProperties = { height: 26, width: HEADER_BUTTON_WIDTH, padding: 0, marginRight: BAR_END - 5 };
+/** The gear's box, for More when the gear has folded into it and it is last in the bar. Inline for the same reason as the boxes above. */
+const FOLDED_MORE_BOX: CSSProperties = GEAR_BOX;
 /** The gear's box, without the gap after it: the ≡ starts the row, after the bar's own 5px. Inline for the same reason as the boxes above. */
 const MENU_BOX: CSSProperties = { height: 26, width: HEADER_BUTTON_WIDTH, padding: 0 };
 /** The tabs' height, in the warn colour Home server's own sharing notice uses. Inline because `.btn` sets its gold in unlayered CSS. */
@@ -78,12 +80,26 @@ const SERVER_BOX: CSSProperties = { ...ADD_PANE_BOX, maxWidth: 180, minWidth: 56
  */
 const TABS_BOX: CSSProperties = { minWidth: STRIP_FLOOR + 5 + (NEW_TAB_BOX.width as number) };
 /**
- * Below this the bar's buttons leave the tabs little room, so a resting tab
- * leaves out its close (`Tab`'s `compact`): a crushed tab is mostly close,
- * and a click aimed at it would shut it. Presentation, as a pane reading its
- * own width is.
+ * Below this the bar cannot hold Setups, Theme and Add pane beside the tabs,
+ * so one More button stands in for all three, its menu holding each of
+ * theirs (`paneMenu.moreMenu`, in main). Without it a window narrowed by a
+ * closed pane pushed them, and then the gear, past its edge. Presentation,
+ * as a pane reading its own width is.
  */
-const ROOM_FOR_CLOSES = 620;
+const ROOM_FOR_MENUS = 620;
+/**
+ * Below this even More, the server button at its floor, one tab at its floor
+ * with the plus, and the gear do not fit beside the window's own buttons, so
+ * the server button and the gear fold into More as well and it shrinks to its
+ * caret. Closing a pane beside the game can shrink a window this far.
+ */
+const ROOM_FOR_BUTTONS = 420;
+/**
+ * Below this even the narrow bar leaves the tabs little room, so a resting
+ * tab leaves out its close (`Tab`'s `compact`): a crushed tab is mostly
+ * close, and a click aimed at it would shut it. Presentation, as above.
+ */
+const ROOM_FOR_CLOSES = 460;
 
 /**
  * What a tab in the background still has running, after its label: the game's
@@ -610,6 +626,8 @@ export default function Shell(): ReactNode {
     if (!state) return <div className="h-full bg-ink" />;
 
     const { rects } = state;
+    /** The server button and the gear folded into More (`ROOM_FOR_BUTTONS`). */
+    const folded = rects.tabBar.width < ROOM_FOR_BUTTONS;
 
     return (
         <div className="picture relative h-full overflow-hidden bg-ink text-cream">
@@ -661,29 +679,35 @@ export default function Shell(): ReactNode {
                  * on Servers. First after the ≡, where the window's identity
                  * is looked for; a long name truncates, whole in the tooltip.
                  * In a window too narrow for the bar it is what gives way,
-                 * after the tabs have come down to their floor and before
-                 * Settings or a menu is pushed off the end.
+                 * after the tabs have come down to their floor, down to a
+                 * letter or two (`SERVER_BOX`); the three menus have folded
+                 * into More long before (`ROOM_FOR_MENUS`), and in a bar
+                 * too narrow even then it folds into More itself, with the
+                 * gear (`ROOM_FOR_BUTTONS`), so nothing is pushed off the
+                 * end.
                  */}
-                <button
-                    type="button"
-                    title={`${state.server.name}: open a window of any server`}
-                    aria-haspopup="menu"
-                    onClick={event => {
-                        const box = event.currentTarget.getBoundingClientRect();
-                        void window.zanaris.panes.serversMenu(box.left, box.bottom);
-                    }}
-                    style={SERVER_BOX}
-                    className="btn min-w-0 shrink gap-[3px] overflow-hidden"
-                >
-                    <span className="min-w-0 truncate">{state.server.name}</span>
-                    <span className="shrink-0">
-                        <Caret />
-                    </span>
-                </button>
+                {!folded && (
+                    <button
+                        type="button"
+                        title={`${state.server.name}: open a window of any server`}
+                        aria-haspopup="menu"
+                        onClick={event => {
+                            const box = event.currentTarget.getBoundingClientRect();
+                            void window.zanaris.panes.serversMenu(box.left, box.bottom);
+                        }}
+                        style={SERVER_BOX}
+                        className="btn min-w-0 shrink gap-[3px] overflow-hidden"
+                    >
+                        <span className="min-w-0 truncate">{state.server.name}</span>
+                        <span className="shrink-0">
+                            <Caret />
+                        </span>
+                    </button>
+                )}
                 {/*
                  * The tabs and the new-tab plus are a box of their own so
-                 * the server button, Setups, Theme and Add pane, menu
-                 * buttons rather than tabs, sit outside it, and the tablist
+                 * the server button, Setups, Theme and Add pane (or More),
+                 * menu buttons rather than tabs, sit outside it, and the tablist
                  * inside it holds only tabs, which is all a tablist may
                  * hold. `min-w-0` is what lets the tabs give way to the
                  * buttons as they multiply, down to one tab's floor and the
@@ -765,77 +789,105 @@ export default function Shell(): ReactNode {
                         {state.update.label}
                     </button>
                 )}
-                {/*
-                 * Setups: a set of panes in a shape, one click away. Main's
-                 * menu, as Add pane's is, since it drops down over the panes;
-                 * a setup chosen from it replaces the panes of the tab in
-                 * front and, when it holds the game and has a size, sizes
-                 * the window around the game.
-                 */}
-                <button
-                    type="button"
-                    title="Open or save a setup"
-                    aria-haspopup="menu"
-                    onClick={event => {
-                        const box = event.currentTarget.getBoundingClientRect();
-                        void window.zanaris.panes.setupsMenu(box.left, box.bottom);
-                    }}
-                    style={ADD_PANE_BOX}
-                    className="btn shrink-0 gap-[3px]"
-                >
-                    Setups
-                    <Caret />
-                </button>
-                {/*
-                 * Theme: every theme, ticked where this window's server
-                 * wears it, Just for the server, and the editor. Main's
-                 * menu, as Setups' is, and main acts on what is chosen, as
-                 * it does for View > Server Theme: no game window calls an
-                 * appearance handler.
-                 */}
-                <button
-                    type="button"
-                    title="Pick or customise a theme"
-                    aria-haspopup="menu"
-                    onClick={event => {
-                        const box = event.currentTarget.getBoundingClientRect();
-                        void window.zanaris.panes.themeMenu(box.left, box.bottom);
-                    }}
-                    style={ADD_PANE_BOX}
-                    className="btn shrink-0 gap-[3px]"
-                >
-                    Theme
-                    <Caret />
-                </button>
-                {/*
-                 * How a pane gets added, at the far end of the bar from the
-                 * tabs. It replaced the tool rail down the window's right
-                 * edge, which could reach the tools and none of the links,
-                 * and put what it opened in whichever pane had focus — so
-                 * nothing on screen said a second pane was possible, and a
-                 * click could replace the page you were reading.
-                 *
-                 * Words and a caret rather than a second plus: a plus in
-                 * this bar already means "new tab", and two of them side by
-                 * side is a guess about which is which. A raised `.btn`
-                 * rather than a tab's face, so it does not read as one more
-                 * tab. The menu is main's, like every pane menu, and opens
-                 * under the button.
-                 */}
-                <button
-                    type="button"
-                    title="Add a pane beside the others"
-                    aria-haspopup="menu"
-                    onClick={event => {
-                        const box = event.currentTarget.getBoundingClientRect();
-                        void window.zanaris.panes.addPaneMenu(box.left, box.bottom);
-                    }}
-                    style={ADD_PANE_BOX}
-                    className="btn shrink-0 gap-[3px]"
-                >
-                    Add pane
-                    <Caret />
-                </button>
+                {rects.tabBar.width >= ROOM_FOR_MENUS ? (
+                    <>
+                        {/*
+                         * Setups: a set of panes in a shape, one click away. Main's
+                         * menu, as Add pane's is, since it drops down over the panes;
+                         * a setup chosen from it replaces the panes of the tab in
+                         * front and, when it holds the game and has a size, sizes
+                         * the window around the game.
+                         */}
+                        <button
+                            type="button"
+                            title="Open or save a setup"
+                            aria-haspopup="menu"
+                            onClick={event => {
+                                const box = event.currentTarget.getBoundingClientRect();
+                                void window.zanaris.panes.setupsMenu(box.left, box.bottom);
+                            }}
+                            style={ADD_PANE_BOX}
+                            className="btn shrink-0 gap-[3px]"
+                        >
+                            Setups
+                            <Caret />
+                        </button>
+                        {/*
+                         * Theme: every theme, ticked where this window's server
+                         * wears it, Just for the server, and the editor. Main's
+                         * menu, as Setups' is, and main acts on what is chosen, as
+                         * it does for View > Server Theme: no game window calls an
+                         * appearance handler.
+                         */}
+                        <button
+                            type="button"
+                            title="Pick or customise a theme"
+                            aria-haspopup="menu"
+                            onClick={event => {
+                                const box = event.currentTarget.getBoundingClientRect();
+                                void window.zanaris.panes.themeMenu(box.left, box.bottom);
+                            }}
+                            style={ADD_PANE_BOX}
+                            className="btn shrink-0 gap-[3px]"
+                        >
+                            Theme
+                            <Caret />
+                        </button>
+                        {/*
+                         * How a pane gets added, at the far end of the bar from the
+                         * tabs. It replaced the tool rail down the window's right
+                         * edge, which could reach the tools and none of the links,
+                         * and put what it opened in whichever pane had focus — so
+                         * nothing on screen said a second pane was possible, and a
+                         * click could replace the page you were reading.
+                         *
+                         * Words and a caret rather than a second plus: a plus in
+                         * this bar already means "new tab", and two of them side by
+                         * side is a guess about which is which. A raised `.btn`
+                         * rather than a tab's face, so it does not read as one more
+                         * tab. The menu is main's, like every pane menu, and opens
+                         * under the button.
+                         */}
+                        <button
+                            type="button"
+                            title="Add a pane beside the others"
+                            aria-haspopup="menu"
+                            onClick={event => {
+                                const box = event.currentTarget.getBoundingClientRect();
+                                void window.zanaris.panes.addPaneMenu(box.left, box.bottom);
+                            }}
+                            style={ADD_PANE_BOX}
+                            className="btn shrink-0 gap-[3px]"
+                        >
+                            Add pane
+                            <Caret />
+                        </button>
+                    </>
+                ) : (
+                    /*
+                     * The three menus above, in a bar too narrow for them
+                     * (`ROOM_FOR_MENUS`): one button whose menu holds each
+                     * of theirs whole, in the same order. Narrower still
+                     * (`ROOM_FOR_BUTTONS`) it is last in the bar, holding the
+                     * server button's menu and Settings too, and only a
+                     * caret, in the gear's box.
+                     */
+                    <button
+                        type="button"
+                        title={folded ? `${state.server.name}, Setups, Theme, Add pane and Settings` : 'Setups, Theme and Add pane'}
+                        aria-label="More"
+                        aria-haspopup="menu"
+                        onClick={event => {
+                            const box = event.currentTarget.getBoundingClientRect();
+                            void window.zanaris.panes.moreMenu(box.left, box.bottom, folded);
+                        }}
+                        style={folded ? FOLDED_MORE_BOX : ADD_PANE_BOX}
+                        className={folded ? 'btn shrink-0 justify-center' : 'btn shrink-0 gap-[3px]'}
+                    >
+                        {!folded && 'More'}
+                        <Caret />
+                    </button>
+                )}
                 {/*
                  * Settings: a window of its own rather than a pane, since
                  * everything in it is the app's rather than this tab's or this
@@ -849,16 +901,18 @@ export default function Shell(): ReactNode {
                  * word, beside buttons that already have words; its name is on
                  * the tooltip and the label.
                  */}
-                <button
-                    type="button"
-                    title="Settings"
-                    aria-label="Settings"
-                    onClick={() => void window.zanaris.settings.open()}
-                    style={GEAR_BOX}
-                    className="btn shrink-0 justify-center"
-                >
-                    <Gear />
-                </button>
+                {!folded && (
+                    <button
+                        type="button"
+                        title="Settings"
+                        aria-label="Settings"
+                        onClick={() => void window.zanaris.settings.open()}
+                        style={GEAR_BOX}
+                        className="btn shrink-0 justify-center"
+                    >
+                        <Gear />
+                    </button>
+                )}
             </TopBar>
 
             {state.panes.map(pane => (

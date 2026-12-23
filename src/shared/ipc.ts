@@ -38,6 +38,7 @@ export const IPC = {
     tabSetupsMenu: 'zanaris:tab-setups-menu',
     tabThemeMenu: 'zanaris:tab-theme-menu',
     tabServersMenu: 'zanaris:tab-servers-menu',
+    tabMoreMenu: 'zanaris:tab-more-menu',
     tabAppMenu: 'zanaris:tab-app-menu',
     tabShowHomeServer: 'zanaris:tab-show-home-server',
     paneOpenExternal: 'zanaris:pane-open-external',
@@ -451,6 +452,15 @@ export interface ZanarisApi {
          * Coordinates are the window's.
          */
         serversMenu(x: number, y: number): Promise<void>;
+        /**
+         * Raises the More menu, which stands in for Setups, Theme and Add
+         * pane in a bar too narrow for them: each a submenu holding what its
+         * button's menu holds. `whole` when the server button and the gear
+         * have folded into it as well, which adds the server's menu first
+         * and Settings last. Native and built in main like the pane menus.
+         * Coordinates are the window's.
+         */
+        moreMenu(x: number, y: number, whole: boolean): Promise<void>;
         /**
          * Raises the application menu — File, Edit, View, Window and Help —
          * from the ≡ that starts the tab bar where the window has no menu bar

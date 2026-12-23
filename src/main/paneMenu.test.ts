@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { leaf, split } from './paneTree.ts';
 import { SERVER_LOG } from '../shared/chat.ts';
-import { addPaneItems, canClosePane, paneContentItems, paneDropdown, paneHolding, paneMenuItems, paneName, showsClocks, splitContentItems, splitMenus } from './paneMenu.ts';
+import { addPaneItems, canClosePane, moreMenu, paneContentItems, paneDropdown, paneHolding, paneMenuItems, paneName, showsClocks, splitContentItems, splitMenus } from './paneMenu.ts';
 
 const roomy = { width: 800, height: 600 };
 /** A tab the size of the one pane in it, and the size the game opens at. */
@@ -347,4 +347,33 @@ test("an empty pane's dropdown fills it from the top level, with the splits belo
     assert.deepEqual(menu.fill, paneContentItems({ trees: [tree], paneId: 'b', tools: ['chat', 'worlds'], links: LINKS }));
     assert.equal(menu.replace, null);
     assert.equal(menu.splits.length, 2);
+});
+
+const labels = (menu: ReturnType<typeof moreMenu>): string[] => menu.map(entry => (entry.kind === 'separator' ? '-' : entry.label));
+
+test("the More menu holds the bar's three menus, in the bar's order, each whole", () => {
+    const menu = moreMenu({ setups: ['s1', 's2'], theme: ['t1'], addPane: ['a1', 'a2', 'a3'], servers: null });
+    assert.deepEqual(labels(menu), ['Setups', 'Theme', 'Add Pane']);
+    assert.deepEqual(
+        menu.map(entry => (entry.kind === 'submenu' ? entry.submenu : null)),
+        [['s1', 's2'], ['t1'], ['a1', 'a2', 'a3']]
+    );
+    assert.ok(menu.every(entry => entry.kind === 'submenu' && entry.enabled));
+});
+
+test('a More submenu with nothing in it is greyed, not left out', () => {
+    const menu = moreMenu({ setups: ['s1'], theme: [], addPane: ['a1'], servers: null });
+    assert.equal(menu.length, 3, 'the button it stands for would still be in a wide bar');
+    assert.deepEqual(
+        menu.map(entry => entry.kind === 'submenu' && entry.enabled),
+        [true, false, true]
+    );
+});
+
+test('folded whole, the More menu adds the server first, named for it, and Settings last', () => {
+    const menu = moreMenu({ setups: ['s1'], theme: ['t1'], addPane: ['a1'], servers: { name: 'Lost City', items: ['v1', 'v2'] } });
+    assert.deepEqual(labels(menu), ['Lost City', 'Setups', 'Theme', 'Add Pane', '-', 'Settings…']);
+    const first = menu[0]!;
+    assert.ok(first.kind === 'submenu');
+    assert.deepEqual(first.submenu, ['v1', 'v2']);
 });

@@ -325,6 +325,10 @@ export interface ServerWindow extends ServerWindowHandle {
     showAddPaneMenu(x: number, y: number): void;
     /** Raises the tab bar's Setups menu at a point in the window. */
     showSetupsMenu(x: number, y: number): void;
+    /** The Add pane menu's items, as `showAddPaneMenu` pops them: the narrow bar's More menu holds them as a submenu. */
+    addPaneMenuItems(): MenuItemConstructorOptions[];
+    /** The Setups menu's items, as `showSetupsMenu` pops them: the narrow bar's More menu holds them as a submenu. */
+    setupsMenuItems(): MenuItemConstructorOptions[];
     /** One of the built-in setups, into the tab in front, as its menu item does. `missing` when this window does not offer it. */
     openBuiltInSetup(id: BuiltInSetupId): Promise<'opened' | 'cancelled' | 'missing'>;
     /** Whether this window floats above other apps. Read back from the window itself, not from a flag kept beside it. */
@@ -1188,8 +1192,13 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
      */
     function showAddPaneMenu(x: number, y: number): void {
         if (win.isDestroyed()) return;
+        Menu.buildFromTemplate(addPaneMenuItems()).popup({ window: win, x: Math.round(x), y: Math.round(y) });
+    }
+
+    /** Add pane's items, for its own menu and for the narrow bar's More menu's submenu. */
+    function addPaneMenuItems(): MenuItemConstructorOptions[] {
         const items = addPaneItems({ tree: host.tree(), trees: host.trees(), tools, links: server.bookmarks, width: rects.tree.width });
-        const template: MenuItemConstructorOptions[] = items.flatMap((item, i): MenuItemConstructorOptions[] => [
+        return items.flatMap((item, i): MenuItemConstructorOptions[] => [
             ...(i > 0 && item.group === 'link' && items[i - 1]!.group !== 'link' ? [{ type: 'separator' as const }] : []),
             {
                 label: item.label,
@@ -1201,7 +1210,6 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
                 click: () => addPane(item.content)
             }
         ]);
-        Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 
     /**
@@ -1591,9 +1599,14 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
      */
     function showSetupsMenu(x: number, y: number): void {
         if (win.isDestroyed()) return;
+        Menu.buildFromTemplate(setupsMenuItems()).popup({ window: win, x: Math.round(x), y: Math.round(y) });
+    }
+
+    /** Setups' items, for its own menu and for the narrow bar's More menu's submenu. */
+    function setupsMenuItems(): MenuItemConstructorOptions[] {
         const tabId = activeTabId();
         const saved = savedSetups();
-        const template: MenuItemConstructorOptions[] = [
+        return [
             ...builtInSetups({ tools, gameHeight: content.game }).map(setup => ({
                 label: setup.name,
                 click: () => void openSetup(tabId, setup.tree, setup.size, setup.name)
@@ -1610,7 +1623,6 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
             { type: 'separator' },
             { label: 'Use for New Windows', submenu: newWindowsItems() }
         ];
-        Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 
     /**
@@ -2238,6 +2250,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
         dropRoom,
         chatRenamed,
         showAddPaneMenu,
+        addPaneMenuItems,
         // Asked of the window rather than answered from a flag kept alongside
         // it. The window is where the state actually lives, so a copy here
         // would be a second one to keep in step, and the menu is built from
@@ -2287,6 +2300,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
         selectTab: tabId => host.selectTab(tabId),
         showTabMenu,
         showSetupsMenu,
+        setupsMenuItems,
         openBuiltInSetup,
         saveSetupTo,
         openSetupFrom,

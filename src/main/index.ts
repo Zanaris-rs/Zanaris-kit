@@ -41,6 +41,7 @@ import { Catalog, slugify } from './catalog';
 import { AppState } from './appState';
 import { ServerWindows, type WindowSpec } from './windows';
 import { createServerWindow, type ServerWindow } from './serverWindow';
+import { moreMenu } from './paneMenu';
 import { SettingsWindowSlot } from './settingsWindow';
 import { createSettingsWindow, type SettingsWindow } from './settingsView';
 import { windowFrame } from './windowFrame';
@@ -1609,7 +1610,12 @@ ipcMain.handle(IPC.tabThemeMenu, (event, x: unknown, y: unknown) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const sw = windowFor(event.sender);
     if (!sw || sw.window.isDestroyed()) return;
-    const template = themeMenuFor(sw).map(
+    Menu.buildFromTemplate(themeMenuItems(sw)).popup({ window: sw.window, x: Math.round(x), y: Math.round(y) });
+});
+
+/** The Theme menu's items, for its own menu and for the narrow bar's More menu's submenu. */
+function themeMenuItems(sw: ServerWindow): MenuItemConstructorOptions[] {
+    return themeMenuFor(sw).map(
         (entry): MenuItemConstructorOptions =>
             entry.kind === 'separator'
                 ? { type: 'separator' }
@@ -1622,6 +1628,30 @@ ipcMain.handle(IPC.tabThemeMenu, (event, x: unknown, y: unknown) => {
                       click: () => themeMenuChose(sw, entry.action)
                   }
     );
+}
+
+/**
+ * The narrow bar's More menu, which stands in for the buttons the bar has no
+ * room for: `paneMenu.moreMenu`, each submenu the items its button's own menu
+ * pops, and Settings opening as the gear does. `whole` is the shell saying
+ * the server button and the gear have folded into it too. Built here rather
+ * than in the window because the Theme and server menus are main's, as their
+ * buttons' handlers above are.
+ */
+ipcMain.handle(IPC.tabMoreMenu, (event, x: unknown, y: unknown, whole: unknown) => {
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof whole !== 'boolean') return;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const sw = windowFor(event.sender);
+    if (!sw || sw.window.isDestroyed()) return;
+    const servers = whole ? { name: sw.state().server.name, items: serversMenuItems(sw) } : null;
+    const template = moreMenu({ setups: sw.setupsMenuItems(), theme: themeMenuItems(sw), addPane: sw.addPaneMenuItems(), servers }).map(
+        (entry): MenuItemConstructorOptions =>
+            entry.kind === 'separator'
+                ? { type: 'separator' }
+                : entry.kind === 'settings'
+                  ? { label: entry.label, click: () => openSettings(sw) }
+                  : { label: entry.label, enabled: entry.enabled, submenu: [...entry.submenu] }
+    );
     Menu.buildFromTemplate(template).popup({ window: sw.window, x: Math.round(x), y: Math.round(y) });
 });
 
@@ -1631,7 +1661,12 @@ ipcMain.handle(IPC.tabServersMenu, (event, x: unknown, y: unknown) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const sw = windowFor(event.sender);
     if (!sw || sw.window.isDestroyed()) return;
-    const template = serversMenuFor().map(
+    Menu.buildFromTemplate(serversMenuItems(sw)).popup({ window: sw.window, x: Math.round(x), y: Math.round(y) });
+});
+
+/** The server button's items, for its own menu and for the More menu's submenu when the button has folded into it. */
+function serversMenuItems(sw: ServerWindow): MenuItemConstructorOptions[] {
+    return serversMenuFor().map(
         (entry): MenuItemConstructorOptions =>
             entry.kind === 'separator'
                 ? { type: 'separator' }
@@ -1643,8 +1678,7 @@ ipcMain.handle(IPC.tabServersMenu, (event, x: unknown, y: unknown) => {
                       }
                   }
     );
-    Menu.buildFromTemplate(template).popup({ window: sw.window, x: Math.round(x), y: Math.round(y) });
-});
+}
 
 /**
  * The ≡ that starts the tab bar where the window has no menu bar

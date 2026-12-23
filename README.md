@@ -945,9 +945,14 @@ window alone.
 
 Right-clicking a tab offers **Close Tab**, the same close as the one inside the
 tab. On the only tab, whose close closes the window, the menu offers
-**Close Window** instead, and the close's tooltip says it too. In a narrow
-window a tab that is not the open one leaves out its close, and the menu is
-where it is. That menu used to save the tab's arrangement and load one into
+**Close Window** instead, and the close's tooltip says it too. In a window
+too narrow for Setups, Theme and Add pane beside the tabs, one **More**
+button stands in for the three, its menu holding each of theirs whole, in
+the same order. Narrower still, a tab that is not the open one leaves out its
+close, and the tab's menu is where it is. And in the narrowest window, which
+closing a pane beside the game can leave, the server button and the gear
+fold into More too: it shrinks to a caret at the end of the bar, with the
+server's menu first and Settings last. That menu used to save the tab's arrangement and load one into
 it; Setups took that over, since a setup goes into whichever tab is in front.
 
 The window used to save its arrangement after every split and seam drag, which
