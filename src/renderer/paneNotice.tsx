@@ -1,5 +1,6 @@
 import { Component, Fragment, type ReactNode } from 'react';
 import { TAB_BAR_HEIGHT } from '../shared/layout';
+import { END_PADDING } from './topBar';
 import { toolNotice, windowNotice, type PaneNotice as Notice, type PaneNoticeAction } from '../shared/paneNotice';
 
 /**
@@ -8,15 +9,16 @@ import { toolNotice, windowNotice, type PaneNotice as Notice, type PaneNoticeAct
  * (`PaneView.notice`) and hides the view for; or a tool that failed to draw,
  * which `PaneBoundary` below catches. One component for every case, so each
  * says what happened and offers its ways back in the same place and the same
- * shape. The words are `shared/paneNotice.ts`'s.
+ * shape. The words are `shared/paneNotice.ts`'s. The first way back is the
+ * one to press, so it is drawn as the panel's one loud button, `.btn-red`.
  *
  * `row` lays the same notice out in one line, for the one place a column
  * cannot go: a game window's tab bar, below which the game may cover
  * everything (`WindowBoundary`).
  */
 export default function PaneNotice({ notice, onAction, row = false }: { notice: Notice; onAction: (action: PaneNoticeAction) => void; row?: boolean }): ReactNode {
-    const buttons = notice.actions.map(action => (
-        <button key={action.id} type="button" onClick={() => onAction(action.id)} className="btn shrink-0">
+    const buttons = notice.actions.map((action, i) => (
+        <button key={action.id} type="button" onClick={() => onAction(action.id)} className={i === 0 ? 'btn btn-red shrink-0' : 'btn shrink-0'}>
             {action.label}
         </button>
     ));
@@ -76,7 +78,18 @@ export class PaneBoundary extends Component<{ name: string; paneId: string; chil
  * notice drawn in the middle of the window would sit underneath them, out of
  * sight and out of reach; the strip is the one part of a game window no view
  * ever covers. Settings has no views, so its notice fills the window.
+ *
+ * That strip is still the window's title bar where the tab bar was one
+ * (`topBar.tsx`), so it still moves the window, and its notice keeps clear of
+ * the window buttons at either end. It cannot ask main how the window is
+ * framed, since asking is what just failed, so it clears both ends as though
+ * each had buttons: macOS's at the left, and Windows' by the overlay's rect,
+ * which is nothing where there is none. On Linux the frame is the system's
+ * and the drag region does nothing.
  */
+/** Room for macOS's window buttons at the strip's left, a little more than the inset main gives the tab bar for them. */
+const TRAFFIC_LIGHTS = 80;
+
 export class WindowBoundary extends Component<{ page: 'shell' | 'settings'; children: ReactNode }, { failed: boolean }> {
     state = { failed: false };
 
@@ -90,7 +103,7 @@ export class WindowBoundary extends Component<{ page: 'shell' | 'settings'; chil
         if (this.props.page === 'shell') {
             return (
                 <div className="h-full bg-ink text-cream">
-                    <div style={{ height: TAB_BAR_HEIGHT }} className="tile flex items-center justify-center">
+                    <div style={{ height: TAB_BAR_HEIGHT, paddingLeft: TRAFFIC_LIGHTS, paddingRight: END_PADDING }} className="title-bar tile flex items-center justify-center">
                         <PaneNotice row notice={windowNotice('shell')} onAction={reload} />
                     </div>
                 </div>

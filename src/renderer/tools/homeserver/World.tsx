@@ -6,10 +6,10 @@ import { scrollClass, sectionClass } from './fill';
  * .btn is hand-written CSS carrying the gold label, so a button that wants a
  * quieter colour or a smaller box overrides it inline. A utility class of
  * equal specificity would be settled by stylesheet order rather than by intent.
+ * An inline colour also beats `.btn:disabled`, which paints a control the
+ * world is busy with as spent, so none is set while it is.
  */
 const MUTED: CSSProperties = { color: 'var(--color-dim)' };
-/* A control the world is currently busy with: spent, since .btn:disabled paints nothing of its own. */
-const SPENT: CSSProperties = { color: 'var(--color-faint)' };
 /* Each rate as wide as the widest label, so the row does not shift as the pressed one moves. */
 const RATE: CSSProperties = { fontSize: 13, padding: '1px 6px', minWidth: 38 };
 const QUIET: CSSProperties = { fontSize: 13, padding: '1px 8px' };
@@ -41,7 +41,7 @@ function Switch({ label, on, busy, red = false, note, wide, onChange }: { label:
                 aria-describedby={note === undefined ? undefined : id}
                 disabled={busy}
                 onClick={() => onChange(!on)}
-                style={{ ...(busy ? SPENT : on ? undefined : MUTED), ...(wide ? undefined : TIGHT) }}
+                style={{ ...(busy || on ? undefined : MUTED), ...(wide ? undefined : TIGHT) }}
                 className={`btn${on && red && !busy ? ' btn-red' : ''}`}
             >
                 {label} {on ? 'on' : 'off'}
@@ -64,7 +64,7 @@ export default function World({ view, wide }: { view: HomeServerView; wide: bool
         <div className={sectionClass(wide)}>
             <div className={`flex flex-col gap-2.5 ${scrollClass(wide)}`}>
                 <Switch label="Cheats" red on={settings.cheats} busy={busy} wide={wide} onChange={on => change('cheats', on)} note="Developer commands such as ::tele and ::give. Off, they are refused." />
-                <Switch label="Members" on={settings.members} busy={busy} wide={wide} onChange={on => change('members', on)} />
+                <Switch label="Members" on={settings.members} busy={busy} wide={wide} onChange={on => change('members', on)} note="Off makes it a free world." />
                 {/* Narrow, the label has a line of its own and the rates wrap under it, rather than one rate on the label's line and the rest below. */}
                 <div role="group" aria-labelledby={`${id}-rate`} className="flex flex-wrap items-center gap-1.5">
                     <span id={`${id}-rate`} className={wide ? 'mr-0.5 text-cream' : 'w-full text-cream'}>
@@ -79,7 +79,7 @@ export default function World({ view, wide }: { view: HomeServerView; wide: bool
                                 aria-pressed={current}
                                 disabled={busy}
                                 onClick={() => change('xpRate', rate)}
-                                style={{ ...RATE, ...(busy ? SPENT : current ? undefined : MUTED) }}
+                                style={{ ...RATE, ...(busy || current ? undefined : MUTED) }}
                                 className="btn"
                             >
                                 {/* .btn sets the pixel face, which misdraws digits; the rate is a number, so it is Arial. */}

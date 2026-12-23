@@ -38,6 +38,16 @@ const PADDED: CSSProperties = { ...BOX, paddingLeft: 10, paddingRight: 10 };
 const MENU_PADDED: CSSProperties = { ...BOX, paddingLeft: 10, paddingRight: 6 };
 /* A tab drawn as a glyph: the glyph's own 18px is most of its width, so its sides are narrower than a word's. */
 const ICON_PADDED: CSSProperties = { ...BOX, paddingLeft: 6, paddingRight: 6 };
+/*
+ * The window strip's floors. A strip tab gives way as tabs multiply, label
+ * first, and with nothing under it the label went entirely: a crushed tab
+ * showed only its close, so a click aimed at the tab closed it — the window,
+ * on the only one. With its close, a tab keeps a few letters beside it; a
+ * compact resting tab, which has no close, keeps a few more in less room.
+ * What still does not fit is cut off at the tablist's edge.
+ */
+export const STRIP_FLOOR = 72;
+const COMPACT_FLOOR = 56;
 
 export default function Tab({
     label,
@@ -51,7 +61,8 @@ export default function Tab({
     onContextMenu,
     grab,
     menu = false,
-    icon
+    icon,
+    compact = false
 }: {
     /** What the tab says, or, for a tab drawn as a glyph, its tooltip and its name to a screen reader. */
     label: string;
@@ -79,7 +90,13 @@ export default function Tab({
     after?: ReactNode;
     /** Puts a close inside the tab, at its right edge. The window strip's tabs carry one, and so does every chat room but Status. */
     onClose?: () => void;
-    /** What the close is announced as. Names the tab rather than the act, since "Close" alone says nothing about which one. */
+    /**
+     * What the close is announced as, `Close <label>` when not given. It
+     * always names which tab, since "Close" alone says nothing about which
+     * one, and names the act too where the act is more than closing: the
+     * window strip's only tab, whose close is the window's, and a chat room's,
+     * which leaves the channel or ends the conversation.
+     */
     closeLabel?: string;
     /**
      * A right-click anywhere on the tab, close included. The window strip's
@@ -109,6 +126,13 @@ export default function Tab({
      * with `onSelect` and no close.
      */
     icon?: ReactNode;
+    /**
+     * The window strip is narrow: a resting tab leaves out its close, so
+     * what little room it has is its label's. The open tab keeps its close,
+     * and every tab keeps Close Tab on its right-click menu. Only for the
+     * strip's tabs, which are the ones with a floor (`STRIP_FLOOR`).
+     */
+    compact?: boolean;
 }): ReactNode {
     /*
      * One pair of faces for both states, `.tab`'s own: resting is a tab cut
@@ -136,6 +160,20 @@ export default function Tab({
         </>
     );
 
+    /* Only the window strip announces itself as tabs, so only its tabs have a floor. */
+    const strip = role === 'tab';
+
+    if (onSelect && onClose && compact && !open) {
+        /* The box below without its close, so its right side is padded as a lone button's is. */
+        return (
+            <div title={title} style={{ ...PADDED, minWidth: strip ? COMPACT_FLOOR : undefined }} onContextMenu={onContextMenu} className={`flex min-w-0 items-center ${face}`}>
+                <button type="button" {...announce} {...grab} onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-[7px] self-stretch">
+                    {body}
+                </button>
+            </div>
+        );
+    }
+
     if (onSelect && onClose) {
         /*
          * The skin moves out to a box holding two sibling buttons, because a
@@ -146,7 +184,8 @@ export default function Tab({
          * No right padding on the box: the close's own 24px is the margin, and
          * its X sits centred in it. `min-w-0` on both, since these do run out
          * of room — a window holds as many tabs as the user makes — and the
-         * label is what gives way, never the close.
+         * label is what gives way, never the close, and on the window strip
+         * only down to `STRIP_FLOOR`.
          *
          * The close's X is dimmed on a resting tab and full on the open one by
          * `.tab svg` and `.tab-on svg`, which do that for any icon on a tab,
@@ -154,7 +193,7 @@ export default function Tab({
          */
         const close = closeLabel ?? `Close ${label}`;
         return (
-            <div title={title} style={BOX} onContextMenu={onContextMenu} className={`flex min-w-0 items-center gap-[7px] pl-2.5 ${face}`}>
+            <div title={title} style={{ ...BOX, minWidth: strip ? STRIP_FLOOR : undefined }} onContextMenu={onContextMenu} className={`flex min-w-0 items-center gap-[7px] pl-2.5 ${face}`}>
                 <button type="button" {...announce} {...grab} onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-[7px] self-stretch">
                     {body}
                 </button>

@@ -4,6 +4,7 @@ import type { Detail, WorldRow, WorldsView } from '../../shared/worlds';
 function age(fetchedAt: number | null, now: number): string {
     if (fetchedAt === null) return '';
     const s = Math.max(0, Math.round((now - fetchedAt) / 1000));
+    if (s < 5) return 'updated just now';
     return s < 60 ? `updated ${s} s ago` : `updated ${Math.round(s / 60)} min ago`;
 }
 
@@ -20,13 +21,19 @@ function latencyClass(ms: number | null): string {
     return 'text-dim';
 }
 
+/** What a latency figure means, for its tooltip: the colours above say it only to someone who knows them. */
+function latencyTitle(ms: number | null): string {
+    if (ms === null) return 'Latency unknown: not measured yet, or the world did not answer';
+    return `${ms} ms to this world${ms <= 100 ? ', close' : ms > 300 ? ', far' : ''}`;
+}
+
 /*
  * .btn is hand-written CSS carrying the gold label, so a button that wants a
  * quieter colour overrides it inline. A utility class of equal specificity
- * would be settled by stylesheet order rather than by intent.
+ * would be settled by stylesheet order rather than by intent. A spent one
+ * needs nothing: `.btn:disabled` paints it.
  */
 const MUTED: CSSProperties = { color: 'var(--color-dim)' };
-const SPENT: CSSProperties = { color: 'var(--color-faint)' };
 
 /*
  * A row is a bare `<button>`, and the base `button` rule in styles.css is
@@ -90,7 +97,16 @@ function Row({ world, current, wide }: { world: WorldRow; current: boolean; wide
             </span>
         </>
     );
-    const latency = world.latencyMs === null ? '—' : `${world.latencyMs} ms`;
+    const latency =
+        world.latencyMs === null ? (
+            <>
+                <span aria-hidden="true">—</span>
+                <span className="sr-only">latency unknown</span>
+            </>
+        ) : (
+            `${world.latencyMs} ms`
+        );
+    const title = latencyTitle(world.latencyMs);
     return (
         <li className={current ? 'bg-stone-lit' : 'hover:bg-stone-lit/40'}>
             <button
@@ -104,7 +120,9 @@ function Row({ world, current, wide }: { world: WorldRow; current: boolean; wide
                     <>
                         <span className={`w-[32px] shrink-0 ${current ? 'text-gold' : 'text-dim'}`}>W{world.id}</span>
                         <span className="min-w-0 flex-1">{place}</span>
-                        <span className={`shrink-0 tabular-nums ${latencyClass(world.latencyMs)}`}>{latency}</span>
+                        <span title={title} className={`shrink-0 tabular-nums ${latencyClass(world.latencyMs)}`}>
+                            {latency}
+                        </span>
                     </>
                 ) : (
                     <>
@@ -116,7 +134,9 @@ function Row({ world, current, wide }: { world: WorldRow; current: boolean; wide
                          */}
                         <span className="flex flex-wrap justify-between gap-x-2">
                             <span className={current ? 'text-gold' : 'text-dim'}>W{world.id}</span>
-                            <span className={`tabular-nums ${latencyClass(world.latencyMs)}`}>{latency}</span>
+                            <span title={title} className={`tabular-nums ${latencyClass(world.latencyMs)}`}>
+                                {latency}
+                            </span>
                         </span>
                         {place}
                     </>
@@ -158,6 +178,7 @@ export default function Worlds({ view, width }: { view: WorldsView; width: numbe
                 {view.worlds.map(world => (
                     <Row key={world.id} world={world} current={world.id === view.current} wide={wide} />
                 ))}
+                {view.worlds.length === 0 && loading && <li className="px-2 py-2 text-[13px] text-dim">Loading worlds…</li>}
                 {view.worlds.length === 0 && !loading && (
                     <li className="px-2 py-2 text-[13px] text-dim">
                         No worlds listed.{' '}
@@ -179,17 +200,18 @@ export default function Worlds({ view, width }: { view: WorldsView; width: numbe
                     type="button"
                     onClick={() => void window.zanaris.worlds.refresh()}
                     disabled={loading}
-                    style={loading ? SPENT : undefined}
                     className="btn shrink-0"
                 >
                     {loading ? 'Loading…' : 'Refresh'}
                 </button>
-                <p className={wide ? 'min-w-0 flex-1 text-[12px]' : 'text-[12px]'} aria-live="polite">
-                    {view.error ? (
-                        <span className="text-warn">{view.error}</span>
-                    ) : (
-                        <span className="text-dim">{age(view.fetchedAt, now)}</span>
-                    )}
+                {/*
+                 * Only the error is live. The age changes every second, and
+                 * inside a live region a screen reader would read it out every
+                 * second for as long as the pane is open.
+                 */}
+                <p className={wide ? 'min-w-0 flex-1 text-[12px]' : 'text-[12px]'}>
+                    <span aria-live="polite">{view.error && <span className="text-warn">{view.error}</span>}</span>
+                    {!view.error && <span className="text-dim">{age(view.fetchedAt, now)}</span>}
                 </p>
             </div>
         </div>

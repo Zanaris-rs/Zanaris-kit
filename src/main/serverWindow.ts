@@ -376,7 +376,7 @@ export interface ServerWindow extends ServerWindowHandle {
      */
     closeTab(tabId: string): Promise<void>;
     selectTab(tabId: string): void;
-    /** Raises a tab's menu, which is Close Tab, at a point in the window. Setups are the tab bar's Setups menu. */
+    /** Raises a tab's menu, which is Close Tab, or Close Window on the only tab, at a point in the window. Setups are the tab bar's Setups menu. */
     showTabMenu(tabId: string, x: number, y: number): void;
     /**
      * Writes the tab in front's panes to a setup file, with the size of tab
@@ -1552,7 +1552,9 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
     // ── setups ───────────────────────────────────────────────────────────
 
     /**
-     * The menu a right-click on a tab raises, which is Close Tab.
+     * The menu a right-click on a tab raises, which is Close Tab — Close
+     * Window on the only tab, since closing that one closes the window
+     * (`tabs.closingTab`, the rule `closeTab` acts on).
      *
      * Setups are not on it: they live in the tab bar's Setups menu, because a
      * setup is opened into whichever tab is in front. The tab is brought to
@@ -1562,7 +1564,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
     function showTabMenu(tabId: string, x: number, y: number): void {
         if (win.isDestroyed() || !host.treeOf(tabId)) return;
         host.selectTab(tabId);
-        const template: MenuItemConstructorOptions[] = [{ label: 'Close Tab', click: () => void closeTab(tabId) }];
+        const template: MenuItemConstructorOptions[] = [{ label: host.closing(tabId) === 'window' ? 'Close Window' : 'Close Tab', click: () => void closeTab(tabId) }];
         Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 

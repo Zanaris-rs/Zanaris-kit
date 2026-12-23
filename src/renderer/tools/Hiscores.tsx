@@ -1,14 +1,7 @@
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { HiscoresView, PlayerSkill } from '../../shared/hiscores';
 import { hiscoresSkillName, normaliseName } from '../../shared/hiscores';
 import { OpenExternal } from '../icons';
-
-/*
- * .btn is hand-written CSS carrying the gold label, so a control that wants a
- * quieter colour overrides it inline. A utility class of equal specificity
- * would be settled by stylesheet order rather than by intent.
- */
-const SPENT: CSSProperties = { color: 'var(--color-faint)' };
 
 /**
  * The profile keeps a looked-up name only while it is 30 characters or less
@@ -156,6 +149,7 @@ export default function Hiscores({ view, width }: { view: HiscoresView; width: n
     const [draft, setDraft] = useState(view.name);
 
     const loading = view.status === 'loading';
+    const failed = !loading && view.error !== null;
     /*
      * Whether the box holds a name at all, asked of `normaliseName` rather than
      * of the string's length: it keeps only [a-z0-9_], so a box holding `!!!`
@@ -201,10 +195,33 @@ export default function Hiscores({ view, width }: { view: HiscoresView; width: n
                     spellCheck={false}
                     className="sunk min-w-0 flex-1 px-[7px] py-[3px] font-sans text-[13px] text-cream placeholder:text-faint"
                 />
-                <button type="submit" disabled={!ready || loading} style={!ready || loading ? SPENT : undefined} className="btn shrink-0">
-                    Look up
+                <button type="submit" disabled={!ready || loading} className="btn shrink-0">
+                    {loading ? 'Looking up…' : 'Look up'}
                 </button>
             </form>
+
+            {/*
+             * What the last lookup came to, under the box it answers, in the
+             * words the service chose for it — except a name nobody holds,
+             * which is said with the name, since the service's words name
+             * nobody. A failed lookup leaves the last good table up below.
+             * One live line says both a failure and a lookup under way, so
+             * nothing is announced twice. A lookup under way is on the button
+             * for the eye, and the last one's failure goes while it runs, so
+             * the line is seen only for a failure. Unseen, it is `sr-only`,
+             * out of the column's flow, so it adds no gap.
+             */}
+            <p aria-live="polite" className={failed ? 'text-[12px] break-words text-warn' : 'sr-only'}>
+                {loading ? (
+                    'Looking up…'
+                ) : view.status === 'notFound' ? (
+                    <>
+                        No hiscores entry for <span className="text-cream">{normaliseName(view.name)}</span>.
+                    </>
+                ) : (
+                    view.error
+                )}
+            </p>
 
             {shown !== null && (
                 <p className="text-[12px] break-words text-dim">
@@ -213,7 +230,10 @@ export default function Hiscores({ view, width }: { view: HiscoresView; width: n
             )}
 
             <div className="sunk min-h-0 flex-1 overflow-y-auto">
-                {wide ? (
+                {rows.length === 0 ? (
+                    /* Before any lookup, what the empty well is for. A lookup under way or refused says so in the line under the box. */
+                    view.status === 'idle' && <p className="px-2 py-3 text-center text-[13px] text-dim">Type a name and press Enter to look it up.</p>
+                ) : wide ? (
                     <table className="w-full table-fixed">
                         <colgroup>
                             <col />
@@ -244,28 +264,16 @@ export default function Hiscores({ view, width }: { view: HiscoresView; width: n
                         </tbody>
                     </table>
                 ) : (
-                    rows.length > 0 && (
-                        <>
-                            <NarrowHead />
-                            <ul aria-label="Skills">
-                                {rows.map(skill => (
-                                    <NarrowRow key={skill.type} skill={skill} />
-                                ))}
-                            </ul>
-                        </>
-                    )
+                    <>
+                        <NarrowHead />
+                        <ul aria-label="Skills">
+                            {rows.map(skill => (
+                                <NarrowRow key={skill.type} skill={skill} />
+                            ))}
+                        </ul>
+                    </>
                 )}
             </div>
-
-            {/* What the last lookup came to, under the table it belongs to, in the words the service chose for it. */}
-            <p className="text-[12px]" aria-live="polite">
-                {view.error ? (
-                    /* A name nobody holds and a lookup that failed both land here; the service has already told them apart. */
-                    <span className="text-warn">{view.error}</span>
-                ) : (
-                    <span className="text-dim">{loading ? 'Looking up…' : ''}</span>
-                )}
-            </p>
 
             {view.site && (
                 <p className="text-[12px]">

@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { HomeServerStatus } from '../../../shared/homeserver';
 import type { ShareView } from '../../../shared/share';
 import { scrollClass } from './fill';
 
@@ -13,16 +14,50 @@ const MUTED: CSSProperties = { color: 'var(--color-dim)' };
 const TIGHT: CSSProperties = { paddingLeft: 4, paddingRight: 4 };
 const COPIED_MS = 1_500;
 
+/** A world that will not come back by itself: a failed one waits for Try again, and a missing one for a download. */
+function worldDown(status: HomeServerStatus): boolean {
+    return status === 'failed' || status === 'missing' || status === 'downloading';
+}
+
+/**
+ * What a live link leads to while the world is not running, or nothing while
+ * it is. A restart passes through the other statuses and keeps the link,
+ * since the share never follows the world's status.
+ */
+function worldLine(status: HomeServerStatus): ReactNode {
+    if (status === 'ready') return null;
+    if (status === 'failed') {
+        return (
+            <p className="text-[12px] text-warn" aria-live="polite">
+                Your home server stopped. Friends can't join until it runs again.
+            </p>
+        );
+    }
+    if (status === 'missing' || status === 'downloading') {
+        return (
+            <p className="text-[12px] text-dim" aria-live="polite">
+                Friends can't join until your home server is downloaded and running.
+            </p>
+        );
+    }
+    return (
+        <p className="text-[12px] text-dim" aria-live="polite">
+            Restarting. The link stays the same.
+        </p>
+    );
+}
+
 /**
  * The Sharing section: sharing the world with a link. Every rule is in main —
  * what to ask first, when the share ends — so this only draws the view and
- * forwards four clicks.
+ * forwards four clicks. Share stays offered while the world is not running,
+ * since whether to share is main's; what friends would meet is said beside it.
  *
  * Share's note sits under it at every width. Narrow, what sits beside Cancel
  * goes above it instead: beside it, the words it cancels were left a word to
  * a line and Cancel went past the section's edge.
  */
-export default function Friends({ view, worldReady, wide }: { view: ShareView; worldReady: boolean; wide: boolean }): ReactNode {
+export default function Friends({ view, status, wide }: { view: ShareView; status: HomeServerStatus; wide: boolean }): ReactNode {
     const [copied, setCopied] = useState(false);
     useEffect(() => {
         if (!copied) return;
@@ -54,11 +89,12 @@ export default function Friends({ view, worldReady, wide }: { view: ShareView; w
                         Share
                     </button>
                     <span className="text-[12px] text-dim">Friends join from their browser.</span>
+                    {worldDown(status) && <span className="text-[12px] text-dim">Your home server isn't running, so friends will see an error until it is.</span>}
                 </div>
             )}
             {view.status === 'downloading' && (
                 <div className={row} aria-live="polite">
-                    <span className="text-cream">Downloading… {Math.floor((view.progress ?? 0) * 100)}%</span>
+                    <span className="text-cream">Downloading Cloudflare's tunnel program… {Math.floor((view.progress ?? 0) * 100)}%</span>
                     {cancel}
                 </div>
             )}
@@ -97,7 +133,7 @@ export default function Friends({ view, worldReady, wide }: { view: ShareView; w
                         </button>
                     </div>
                     <p className="mt-1.5 text-[12px] text-warn">Anyone with this link can log in as any character, yours included.</p>
-                    {!worldReady && <p className="text-[12px] text-dim" aria-live="polite">Restarting. The link stays the same.</p>}
+                    {worldLine(status)}
                 </>
             )}
             {view.status === 'failed' && (

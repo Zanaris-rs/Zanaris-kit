@@ -4,7 +4,7 @@ import type { ShareView } from '../../shared/share';
 import Tab from '../tab';
 import Builds from './homeserver/Builds';
 import Characters from './homeserver/Characters';
-import Commands from './homeserver/Commands';
+import Commands, { SectionLink } from './homeserver/Commands';
 import Friends from './homeserver/Friends';
 import World from './homeserver/World';
 
@@ -44,8 +44,15 @@ const WIDE_ENOUGH = 300;
 export default function HomeServer({ view, share, width }: { view: HomeServerView; share: ShareView | null; width: number }): ReactNode {
     const wide = width >= WIDE_ENOUGH;
     const [open, setOpen] = useState<HomeServerSection>('world');
-    const status = view.status === 'ready' && view.port !== null ? `Running on port ${view.port}` : STATUS[view.status];
     const line = view.builds.find(l => l.id === view.selected);
+    const status = view.status === 'ready' && view.port !== null ? `Running on port ${view.port}` : STATUS[view.status];
+    /*
+     * The download's share, as Builds shows it, so a player on another section
+     * sees it move. Hidden from the live region the status line is, which
+     * would otherwise read out every percent.
+     */
+    const progress =
+        view.status === 'downloading' && line?.state === 'downloading' ? <span aria-hidden="true"> {Math.floor((line.progress ?? 0) * 100)}%</span> : null;
 
     const failed = view.status === 'failed' && (
         <>
@@ -74,27 +81,41 @@ export default function HomeServer({ view, share, width }: { view: HomeServerVie
             {open === 'world' && <World view={view} wide={wide} />}
             {open === 'characters' && <Characters view={view} wide={wide} />}
             {/* Keyed by the build, so a switch or a finished download reads that build's list. */}
-            {open === 'commands' && <Commands key={`${view.selected}:${line?.state ?? ''}`} cheats={view.settings.cheats} wide={wide} />}
+            {open === 'commands' && (
+                <Commands key={`${view.selected}:${line?.state ?? ''}`} cheats={view.settings.cheats} downloaded={line?.state === 'installed'} onOpen={setOpen} wide={wide} />
+            )}
             {open === 'builds' && <Builds view={view} wide={wide} />}
-            {open === 'friends' && share && <Friends view={share} worldReady={view.status === 'ready'} wide={wide} />}
+            {open === 'friends' && share && <Friends view={share} status={view.status} wide={wide} />}
         </>
     );
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
             {/*
-             * What the world is doing, which build it runs, and a live share's
-             * warning. The build's commits are Builds', beside the rest of
-             * that build.
+             * What the world is doing, which build it runs, the way to Builds
+             * while that build is not downloaded, and a live share's warning,
+             * which leads to Sharing. The build's commits are Builds', beside
+             * the rest of that build.
              */}
             <div>
                 <p className={view.status === 'failed' ? 'text-warn' : 'text-cream'} aria-live="polite">
                     {status}
+                    {progress}
                     {/* A reason can hold a path, one word to the browser, which breaks rather than running past the pane. */}
                     {view.status === 'failed' && view.reason && <span className="block text-[12px] break-words text-dim">{view.reason}</span>}
                 </p>
                 {line && <p className="text-[12px] text-dim">{lineTitle(line)}</p>}
-                {share?.status === 'live' && open !== 'friends' && <p className="text-[12px] text-warn">Shared: anyone with the link can log in as anyone.</p>}
+                {/* Only Builds downloads one, and narrow it is a menu away. A quiet button, as Characters' are: its colour sits on a span. */}
+                {view.status === 'missing' && open !== 'builds' && (
+                    <button type="button" onClick={() => setOpen('builds')} style={{ fontSize: 13, padding: '1px 8px' }} className="btn group mt-1">
+                        <span className="text-dim group-hover:text-cream">Open Builds</span>
+                    </button>
+                )}
+                {share?.status === 'live' && open !== 'friends' && (
+                    <p className="text-[12px] text-warn">
+                        Shared: anyone with the link can log in as anyone. <SectionLink label="Sharing" onClick={() => setOpen('friends')} />
+                    </p>
+                )}
             </div>
 
             {wide && failed}

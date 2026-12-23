@@ -149,6 +149,37 @@ input[type='color'] {
 }
 
 /*
+ * A checkbox is a small well, as `.sunk` is, rather than the system's white
+ * square, which no theme reaches and which was the brightest thing on its
+ * panel. Ticked, it fills gold inside a ring of the well. The mark is a
+ * shadow, not an image: the CSP refuses a `data:` one. Its margin is left to
+ * the browser and the call sites, as the native box's was. The default arrow,
+ * not the text cursor the `input` rule above gives, and the focus ring sits
+ * outside the bevel, where the inset one would vanish into it.
+ */
+input[type='checkbox'] {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    background-color: var(--color-well);
+    border: 2px solid var(--color-edge-lit);
+    border-top-color: var(--color-edge-dark);
+    border-left-color: var(--color-edge-dark);
+    cursor: default;
+}
+input[type='checkbox']:checked {
+    background-color: var(--color-gold);
+    box-shadow: inset 0 0 0 2px var(--color-well);
+}
+input[type='checkbox']:disabled {
+    opacity: 0.6;
+}
+input[type='checkbox']:focus-visible {
+    outline-offset: 1px;
+}
+
+/*
  * The hard black shadow the client puts under every glyph. It is applied to
  * the surfaces themselves rather than opted into per label, so any text that
  * lands on stone gets it. Remove it and cream on #443d31 goes soft at 13px.
@@ -256,6 +287,47 @@ input[type='color'] {
     border-color: var(--color-red-lit);
     border-top-color: var(--color-red-edge);
     border-left-color: var(--color-red-edge);
+}
+
+/*
+ * Chosen: an XP rate, a detail level, a switch that is on. The pressed bevel
+ * held, so the chosen one does not rest on its label's colour alone, which
+ * dim also means for a spent button. Red inverts within its own pair, as a
+ * press does; the plain rule leaves red out, since it would outrank
+ * `.btn-red` and paint a chosen red button the pressed tab's stone.
+ */
+.btn:not(.btn-red)[aria-pressed='true'],
+.btn:not(.btn-red)[role='switch'][aria-checked='true'] {
+    border-color: var(--color-edge-lit);
+    border-top-color: var(--color-edge-dark);
+    border-left-color: var(--color-edge-dark);
+    background-color: var(--color-tab-down);
+}
+
+.btn-red[aria-pressed='true'],
+.btn-red[role='switch'][aria-checked='true'] {
+    border-color: var(--color-red-lit);
+    border-top-color: var(--color-red-edge);
+    border-left-color: var(--color-red-edge);
+}
+
+/*
+ * Spent: one look for every button that cannot be used, so the colour cannot
+ * drift from `disabled`. A quiet button's label is a span with its own colour
+ * utilities, which this unlayered rule outranks, hover included. A red one
+ * goes back to plain stone, rather than a dimmed red that still reads as live.
+ */
+.btn:disabled {
+    color: var(--color-faint);
+}
+.btn:disabled span {
+    color: inherit;
+}
+.btn-red:disabled {
+    background-color: var(--color-stone);
+    border-color: var(--color-edge-dark);
+    border-top-color: var(--color-edge-lit);
+    border-left-color: var(--color-edge-lit);
 }
 
 /*

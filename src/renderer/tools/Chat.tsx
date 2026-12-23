@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { SERVER_LOG, roomLabel, type ChatLine, type ChatStatus, type ChatView, type ViewChannel } from '../../shared/chat';
 import { COMMANDS, commandHint, commandMenu, complete, menuEnter, recall, remember, takeCommand, type CommandHelp, type CommandMenu, type Completion, type Recall } from '../../shared/chatInput';
 import { foldLog, type LogItem } from '../../shared/chatLog';
@@ -42,12 +42,30 @@ const STATUS_NOTE: Record<ChatStatus, string | null> = {
  * Settings' Connect button, under the reader's hand, or a room panel's own
  * Connect; and before a nick exists, offline is not news either. A real error
  * still gets through.
+ *
+ * Where offline is said here, nothing else offers a way back, so it carries
+ * its own Connect: a link rather than a button, so Send stays the one loud
+ * button in the pane. Reconnecting has none, since a socket may already be on
+ * its way.
  */
 function Status({ view, quiet }: { view: ChatView; quiet: boolean }): ReactNode {
     const note = quiet && view.status === 'offline' ? null : STATUS_NOTE[view.status];
     return (
         <div aria-live="polite" className="text-[12px] empty:hidden">
-            {note !== null && <p className="text-dim">{note}</p>}
+            {note !== null && (
+                <p className="text-dim">
+                    {note}
+                    {view.status === 'offline' && (
+                        <>
+                            {' '}
+                            {/* `button { font: inherit }` takes the note's 12px; `.link`, not a text- utility, which that rule would beat. */}
+                            <button type="button" onClick={() => void window.zanaris.chat.connect()} className="link">
+                                Connect
+                            </button>
+                        </>
+                    )}
+                </p>
+            )}
             {view.error !== null && <p className="text-warn">{view.error}</p>}
         </div>
     );
@@ -144,7 +162,9 @@ function useCloseFocus(channels: ViewChannel[]): {
  * Every channel and conversation carries its own close, inside the tab, as
  * the window strip's tabs do: any of them may be closed, so there is no rule
  * about which to learn. Settings and Status have none, because neither is a
- * room you are in.
+ * room you are in. The close says what it does, since that is more than
+ * closing: a channel's leaves it, which everyone in it sees, and a
+ * conversation's ends it. One we were kicked from is only closed.
  *
  * A room's tab is also how it comes out of the row into a panel of its own:
  * dragged onto any pane's edge, it opens there, and a right-click offers Open
@@ -158,7 +178,9 @@ function useCloseFocus(channels: ViewChannel[]): {
  * `end` sits at the right of whichever row the last tab lands on.
  *
  * A group of buttons rather than a tablist, and every tab acts when pressed,
- * including the open one — see `role` in tab.tsx.
+ * including the open one — see `role` in tab.tsx. A room picked with the
+ * pointer is told to `onPicked`, since choosing a room is wanting to talk in
+ * it; one picked from the keyboard is not, and focus stays on its tab.
  */
 function ChatTabs({
     view,
@@ -166,6 +188,7 @@ function ChatTabs({
     paneId,
     onSettings,
     grabRoom,
+    onPicked,
     end
 }: {
     view: ChatView;
@@ -173,6 +196,7 @@ function ChatTabs({
     paneId: string;
     onSettings: boolean;
     grabRoom: (room: string) => Grab;
+    onPicked: (room: string) => void;
     end: ReactNode;
 }): ReactNode {
     const { group, closing } = useCloseFocus(view.channels);
@@ -191,7 +215,11 @@ function ChatTabs({
                         label={roomLabel(name)}
                         title={channel === undefined ? roomTitle(name) : tabTitle(channel)}
                         open={open}
-                        onSelect={() => void window.zanaris.chat.showRoom(paneId, name)}
+                        onSelect={event => {
+                            /* A click has a count; Enter or Space on the tab has none. */
+                            if (event.detail > 0) onPicked(name);
+                            void window.zanaris.chat.showRoom(paneId, name);
+                        }}
                         grab={grabRoom(name)}
                         onContextMenu={event => {
                             event.preventDefault();
@@ -199,7 +227,19 @@ function ChatTabs({
                             event.stopPropagation();
                             void window.zanaris.chat.roomMenu(paneId, name, event.clientX, event.clientY);
                         }}
-                        after={!open && unread > 0 ? <span className={`shrink-0 ${channel !== undefined && channel.highlights > 0 ? 'text-gold' : 'text-cream'}`}>{unread}</span> : null}
+                        after={
+                            !open && unread > 0 ? (
+                                <span className={`shrink-0 ${channel !== undefined && channel.highlights > 0 ? 'text-gold' : 'text-cream'}`}>
+                                    {unread}
+                                    {/* The tooltip is not the button's on a closable tab, so the count says what it counts here. */}
+                                    <span className="sr-only">
+                                        {' '}
+                                        unread{channel !== undefined && channel.highlights > 0 ? ', for you' : ''}
+                                    </span>
+                                </span>
+                            ) : null
+                        }
+                        closeLabel={!isChannel(name) ? `End conversation with ${name}` : channel?.kicked ? undefined : `Leave ${name}`}
                         onClose={
                             channel?.closable
                                 ? () => {
@@ -264,10 +304,15 @@ function Words({ text, paneId }: { text: string; paneId: string }): ReactNode {
     });
 }
 
-/** A speaker's name in the log, which opens the same menu as their row in the user list. */
+/**
+ * A speaker's name in the log, which opens the same menu as their row in the
+ * user list. Left out of the tab order: every line has one, and Tab from the
+ * row to the message box would walk the whole backlog. The user list offers
+ * the same menu from the keyboard.
+ */
 function Speaker({ nick, colour, prefix = '', paneId, mention }: { nick: string; colour: string | undefined; prefix?: string; paneId: string; mention: (nick: string) => void }): ReactNode {
     return (
-        <button type="button" onClick={event => openUserMenu(paneId, nick, event, mention)} style={{ color: colour }} className="inline hover:underline">
+        <button type="button" tabIndex={-1} aria-haspopup="menu" onClick={event => openUserMenu(paneId, nick, event, mention)} style={{ color: colour }} className="inline hover:underline">
             {prefix}
             {nick}
         </button>
@@ -500,7 +545,8 @@ function Conversation({
     shown,
     sidebar,
     onSent,
-    notice
+    notice,
+    focusBox
 }: {
     view: ChatView;
     room: string;
@@ -514,6 +560,12 @@ function Conversation({
     onSent: () => void;
     /** Said just above the message box, about the room: a chat pane's word that we were kicked from it. */
     notice: ReactNode;
+    /**
+     * Set by a chat pane to the room picked with the pointer, and taken by
+     * the box once that room is drawn, since the room changes in a round trip
+     * through main. A room panel has no tabs to pick from.
+     */
+    focusBox?: RefObject<string | null>;
 }): ReactNode {
     const listId = useId();
     const [draft, setDraft] = useState(() => drafts.get(foldName(room)) ?? '');
@@ -607,6 +659,19 @@ function Conversation({
         recalled.current = null;
         toBottom();
     }, [room, instead]);
+
+    /*
+     * A room picked with the pointer puts the caret in the box once it is the
+     * room drawn: picked to be talked in. The open tab picked again changes no
+     * room, so this runs on every draw rather than on the room alone (the
+     * pane draws again on the pick), and the latch is what keeps it to once. Not while the users or info stand in for
+     * the log, which a narrow pane's toggle chose.
+     */
+    useLayoutEffect(() => {
+        if (!focusBox || focusBox.current === null || instead !== 'log' || !sameName(focusBox.current, room)) return;
+        focusBox.current = null;
+        box.current?.focus();
+    });
 
     /*
      * Follow new lines only for a reader who was already at the bottom. Someone
@@ -772,6 +837,8 @@ function Conversation({
                             ref={log}
                             onScroll={onScroll}
                             role="log"
+                            /* One stop for the whole log, which the arrow keys then scroll; its links, joins and folds still take their own. */
+                            tabIndex={0}
                             aria-label={room === SERVER_LOG ? 'Status' : person !== null ? `Conversation with ${person}` : `Conversation in ${room}`}
                             className="sunk flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 py-1.5 leading-[1.45]"
                         >
@@ -855,7 +922,7 @@ function Conversation({
                     spellCheck={false}
                     className={`sunk ${narrow ? '' : 'min-w-0 flex-1 '}px-[7px] py-[3px] font-sans text-[13px] text-cream placeholder:text-faint`}
                 />
-                <button type="submit" disabled={offline} className="btn btn-red shrink-0 disabled:opacity-60">
+                <button type="submit" disabled={offline} className="btn btn-red shrink-0">
                     Send
                 </button>
             </form>
@@ -896,7 +963,7 @@ function Waiting({ note, action }: { note: string; action?: { label: string; dis
         <div className="sunk flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2 px-3 py-2 text-center">
             <p className="text-dim">{note}</p>
             {action !== undefined && (
-                <button type="button" disabled={action.disabled} onClick={action.press} className="btn btn-red shrink-0 disabled:opacity-60">
+                <button type="button" disabled={action.disabled} onClick={action.press} className="btn btn-red shrink-0">
                     {action.label}
                 </button>
             )}
@@ -918,8 +985,8 @@ function join(paneId: string, channel: string): void {
 function Kicked({ channel, paneId, online }: { channel: string; paneId: string; online: boolean }): ReactNode {
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="min-w-0 text-dim">You're not in {channel}.</p>
-            <button type="button" disabled={!online} onClick={() => join(paneId, channel)} className="btn shrink-0 disabled:opacity-60">
+            <p className="min-w-0 text-dim">You were kicked from {channel}.</p>
+            <button type="button" disabled={!online} onClick={() => join(paneId, channel)} className="btn shrink-0">
                 Join
             </button>
         </div>
@@ -1014,9 +1081,23 @@ function ChatPane({ view, pane, paneId, wide, narrow, grabRoom }: { view: ChatVi
     const look = useLook(pane.room, wide);
     const room = onSettings ? null : pane.room;
     const channel = room !== null && isChannel(room) ? findRoom(view, room) : null;
+    const focusBox = useRef<string | null>(null);
+    /* A draw for the open tab picked again, which changes no room and so brings no state from main to draw by. */
+    const [, redraw] = useReducer((n: number) => n + 1, 0);
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <ChatTabs view={view} pane={pane} paneId={paneId} onSettings={onSettings} grabRoom={grabRoom} end={channel === null ? null : <RoomToggles channel={channel} look={look} />} />
+            <ChatTabs
+                view={view}
+                pane={pane}
+                paneId={paneId}
+                onSettings={onSettings}
+                grabRoom={grabRoom}
+                onPicked={picked => {
+                    focusBox.current = picked;
+                    redraw();
+                }}
+                end={channel === null ? null : <RoomToggles channel={channel} look={look} />}
+            />
             <Status view={view} quiet={onSettings || view.needsNick} />
             {onSettings ? (
                 <ChatSettings view={view} wide={wide} narrow={narrow} onConnected={() => void window.zanaris.chat.showPage(paneId, 'chat')} />
@@ -1035,6 +1116,7 @@ function ChatPane({ view, pane, paneId, wide, narrow, grabRoom }: { view: ChatVi
                     sidebar={look.sidebar}
                     onSent={look.toLog}
                     notice={channel?.kicked ? <Kicked channel={channel.name} paneId={paneId} online={view.status === 'online'} /> : null}
+                    focusBox={focusBox}
                 />
             )}
         </div>
@@ -1069,7 +1151,7 @@ function RoomPanel({ view, pane, room, paneId, wide, narrow }: { view: ChatView;
     ) : view.status === 'offline' ? (
         <Waiting note="Chat isn't connected." action={{ label: 'Connect', press: () => void window.zanaris.chat.connect() }} />
     ) : isChannel(room) && (channel === null || channel.kicked) ? (
-        <Waiting note={`You're not in ${name}.`} action={{ label: 'Join', disabled: view.status !== 'online', press: () => join(paneId, name) }} />
+        <Waiting note={channel?.kicked ? `You were kicked from ${name}.` : `You're not in ${name}.`} action={{ label: 'Join', disabled: view.status !== 'online', press: () => join(paneId, name) }} />
     ) : null;
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2">

@@ -18,6 +18,8 @@ const EDIT_BUTTON: CSSProperties = { fontSize: 13, padding: '1px 8px' };
 const CARD: CSSProperties = { padding: 6 };
 /* The chosen card's border, over `.tile`'s bevel. */
 const CHOSEN: CSSProperties = { borderColor: 'var(--color-gold)' };
+/* Any other card under the pointer: the card's own cream, since its variables are the theme's. */
+const HOVERED: CSSProperties = { borderColor: 'var(--color-cream)' };
 /* Three of the era's chat colours on the log's own ground, under names from Lumbridge. */
 const NAMES = ['Hans', 'Bob', 'Duke'];
 
@@ -26,16 +28,22 @@ const NAMES = ['Hans', 'Bob', 'Duke'];
  * set inline on the card, so a card is the real `.tile`, `.tab` and `.sunk`
  * and cannot drift from what a window shows. A theme with a picture shows it
  * behind the stone, see-through as the theme sets it. A click makes it the
- * app theme; the button under it — a sibling, since a button cannot hold a
- * button — opens the editor.
+ * app theme, and a card that is not the app theme lights its border under the
+ * pointer to say so; the button under it — a sibling, since a button cannot
+ * hold a button — opens the editor. The hover is state rather than a
+ * `:hover` utility, which `.tile`'s unlayered border would beat.
  */
 function Card({ theme, chosen, onEdit }: { theme: ThemeCard; chosen: boolean; onEdit: () => void }): ReactNode {
+    const [hovered, setHovered] = useState(false);
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <button
                 type="button"
                 aria-pressed={chosen}
+                title={chosen ? undefined : 'Use this theme'}
                 onClick={() => void window.zanaris.appearance.setTheme(theme.id)}
+                onPointerEnter={() => setHovered(true)}
+                onPointerLeave={() => setHovered(false)}
                 style={themeVars(theme) as CSSProperties}
                 className="flex min-w-0 flex-col text-left"
             >
@@ -46,7 +54,7 @@ function Card({ theme, chosen, onEdit }: { theme: ThemeCard; chosen: boolean; on
                  * see-through when it has a picture.
                  */}
                 <span className="picture flex min-w-0 flex-col bg-window">
-                    <span style={{ ...CARD, ...(chosen ? CHOSEN : null) }} className="tile flex min-w-0 flex-col gap-1.5">
+                    <span style={{ ...CARD, ...(chosen ? CHOSEN : hovered ? HOVERED : null) }} className="tile flex min-w-0 flex-col gap-1.5">
                         <span className="flex gap-[3px]">
                             <span className="tab tab-on" style={MINI_TAB} />
                             <span className="tab" style={MINI_TAB} />
@@ -171,7 +179,7 @@ export default function Appearance({
                     />
                 ))}
             </div>
-            <p className="px-2.5 pt-1.5 text-[12px] text-dim">Used everywhere unless a server has its own below.</p>
+            <p className="px-2.5 pt-1.5 text-[12px] text-dim">Used everywhere unless a server has its own, under Server themes.</p>
             <div className="flex items-center gap-2 px-2.5 pt-2">
                 <QuietButton disabled={busy} onClick={() => void importTheme()}>
                     Import theme…
@@ -183,7 +191,7 @@ export default function Appearance({
                 </p>
             )}
 
-            <h2 className="px-2.5 pt-3 pb-1.5 font-pixel text-[15px] text-gold">Servers</h2>
+            <h2 className="px-2.5 pt-3 pb-1.5 font-pixel text-[15px] text-gold">Server themes</h2>
             <ul className="sunk mx-2.5 mb-2.5">
                 {view.servers.map(row => (
                     <ServerRow key={row.id} row={row} view={view} />

@@ -14,7 +14,7 @@ import Grip from './grip';
 import Launcher from './Launcher';
 import PaneNotice, { PaneBoundary } from './paneNotice';
 import PaneHeader, { HEADER_BUTTON_WIDTH, type Grab } from './paneHeader';
-import Tab from './tab';
+import Tab, { STRIP_FLOOR } from './tab';
 import TopBar, { BAR_END } from './topBar';
 import { gameSprite, toolSprite } from './sprites';
 import { TONE_CLASS, useNow } from './clocks';
@@ -64,8 +64,26 @@ const MENU_BOX: CSSProperties = { height: 26, width: HEADER_BUTTON_WIDTH, paddin
 const SHARING_BOX: CSSProperties = { height: 26, color: 'var(--color-warn)' };
 /** The tabs' height. Inline for the same reason as the boxes above. */
 const UPDATE_BOX: CSSProperties = { height: 26 };
-/** Add pane's box, held to a width a long server name truncates in. Inline for the same reason as the boxes above. */
-const SERVER_BOX: CSSProperties = { ...ADD_PANE_BOX, maxWidth: 180 };
+/**
+ * Add pane's box, held to a width a long server name truncates in, and kept
+ * wide enough for a letter or two of it as the bar gives way: a caret alone
+ * says nothing about which server the window is. Inline for the same reason
+ * as the boxes above.
+ */
+const SERVER_BOX: CSSProperties = { ...ADD_PANE_BOX, maxWidth: 180, minWidth: 56 };
+/**
+ * The room the tabs keep before the server button gives way: one tab at its
+ * floor, the gap, and the new-tab plus. With none, the tablist took only what
+ * the buttons left over, and a narrow window had no tab and no plus at all.
+ */
+const TABS_BOX: CSSProperties = { minWidth: STRIP_FLOOR + 5 + (NEW_TAB_BOX.width as number) };
+/**
+ * Below this the bar's buttons leave the tabs little room, so a resting tab
+ * leaves out its close (`Tab`'s `compact`): a crushed tab is mostly close,
+ * and a click aimed at it would shut it. Presentation, as a pane reading its
+ * own width is.
+ */
+const ROOM_FOR_CLOSES = 620;
 
 /**
  * What a tab in the background still has running, after its label: the game's
@@ -167,6 +185,18 @@ function PaneContentBody({ pane, state, grabRoom }: { pane: PaneView; state: She
 
 /** Below this a game pane has room for the world and the latency and nothing else. */
 const ROOM_FOR_REVISION = 300;
+/**
+ * The read-out's, and a ping's, weight in a squeeze: a hundred times the
+ * name's, so they truncate first and the name keeps its letters. Not zero,
+ * since the name stops at its floor and the read-out still has to give way
+ * to the dropdown and the close after that.
+ */
+const READOUT: CSSProperties = { flexShrink: 100 };
+
+/** What a stopped game's header says in place of its read-out, in the words its notice's state comes to. */
+function GameStopped({ notice }: { notice: NonNullable<PaneView['notice']> }): ReactNode {
+    return <span className="min-w-0 truncate text-[12px] text-warn">{notice.actions[0]?.id === 'wait' ? 'Not responding' : 'Stopped'}</span>;
+}
 
 /**
  * What the game pane's header says about the game: the server, its world, its
@@ -189,12 +219,18 @@ const ROOM_FOR_REVISION = 300;
  * the world's status, since a switch of build changes it under an open window
  * (`revisionOf`), so nothing is added after it and nothing is dropped: a
  * narrow pane cuts the label from its end, status first.
+ *
+ * It gives way before the pane's name gives up a letter (`READOUT`): a
+ * header reading "Ga…" beside a whole read-out says less than the name and
+ * the read-out's start. A game that has stopped shows none of it, since a
+ * live latency beside a dead game reads as still connected; the header says
+ * what the game's notice below it says instead (`GameStopped`).
  */
 function GameReadout({ state, width }: { state: ShellState; width: number }): ReactNode {
     const revision = revisionOf(state);
     /* No shadow of its own: the header is a `.tile`, and every tile already puts one under its text. */
     return (
-        <span title={revision === null ? state.gameLabel : `${state.gameLabel} · ${revision}`} className="flex min-w-0 shrink items-center gap-[7px] truncate">
+        <span title={revision === null ? state.gameLabel : `${state.gameLabel} · ${revision}`} style={READOUT} className="flex min-w-0 items-center gap-[7px] truncate">
             <span className="truncate">{state.gameLabel}</span>
             {revision !== null && width >= ROOM_FOR_REVISION && <span className="shrink-0 text-[12px] text-faint">{revision}</span>}
         </span>
@@ -214,11 +250,12 @@ function GameReadout({ state, width }: { state: ShellState; width: number }): Re
  * Plain text, and nothing in it is a link: the line is a stranger's writing.
  * Gold, as chat draws the count of a room that names you — on the words
  * rather than the button, since the stylesheet's unlayered `button` rule
- * sets `color: inherit`, which beats a utility on the button itself.
+ * sets `color: inherit`, which beats a utility on the button itself. It
+ * gives way before the pane's name, as the read-out does (`READOUT`).
  */
 function PingButton({ ping }: { ping: ChatPing }): ReactNode {
     return (
-        <button type="button" title={pingTitle(ping)} onClick={() => void window.zanaris.chat.openPing()} className="flex min-w-0 shrink items-center gap-[5px] hover:underline">
+        <button type="button" title={pingTitle(ping)} onClick={() => void window.zanaris.chat.openPing()} style={READOUT} className="flex min-w-0 items-center gap-[5px] hover:underline">
             <span className="shrink-0">{toolSprite('chat')}</span>
             <span className="truncate text-gold">{pingWords(ping)}</span>
             {ping.more > 0 && <span className="shrink-0 text-cream">(+{ping.more})</span>}
@@ -519,8 +556,9 @@ export default function Shell(): ReactNode {
             }
             const at = { x: event.clientX, y: event.clientY };
             if (!grabbed.dragging) {
-                // A lone pane has nowhere to go, so pressing its header stays a
-                // click however far the pointer wanders. A room's tab drags
+                // A lone pane has nowhere to go, so its header is not given
+                // these handlers at all; this keeps a press on one a click
+                // however far the pointer wanders all the same. A room's tab drags
                 // with one pane on screen, since its panel would go beside it;
                 // where no pane is large enough to halve, main offers no edge,
                 // and letting go anywhere drops nothing.
@@ -622,6 +660,9 @@ export default function Shell(): ReactNode {
                  * Window For does, then Manage Servers, which opens Settings
                  * on Servers. First after the ≡, where the window's identity
                  * is looked for; a long name truncates, whole in the tooltip.
+                 * In a window too narrow for the bar it is what gives way,
+                 * after the tabs have come down to their floor and before
+                 * Settings or a menu is pushed off the end.
                  */}
                 <button
                     type="button"
@@ -632,49 +673,61 @@ export default function Shell(): ReactNode {
                         void window.zanaris.panes.serversMenu(box.left, box.bottom);
                     }}
                     style={SERVER_BOX}
-                    className="btn shrink-0 gap-[3px]"
+                    className="btn min-w-0 shrink gap-[3px] overflow-hidden"
                 >
                     <span className="min-w-0 truncate">{state.server.name}</span>
-                    <Caret />
+                    <span className="shrink-0">
+                        <Caret />
+                    </span>
                 </button>
                 {/*
-                 * The tablist is its own box so the server button, Setups,
-                 * Theme and Add pane, menu buttons rather than tabs, sit
-                 * outside it. `min-w-0` is
-                 * what lets the tabs give way to them as they multiply,
-                 * and `overflow-hidden` keeps what still does not fit
-                 * inside the box: on a window narrower than the bar's
-                 * buttons, which closing a pane beside the game can now
-                 * make, the tabs and the new-tab plus are cut off at its
-                 * edge instead of painting over the buttons after it.
+                 * The tabs and the new-tab plus are a box of their own so
+                 * the server button, Setups, Theme and Add pane, menu
+                 * buttons rather than tabs, sit outside it, and the tablist
+                 * inside it holds only tabs, which is all a tablist may
+                 * hold. `min-w-0` is what lets the tabs give way to the
+                 * buttons as they multiply, down to one tab's floor and the
+                 * plus (`TABS_BOX`), and `overflow-hidden` keeps what still
+                 * does not fit inside the box: on a window narrower than the
+                 * bar's buttons, which closing a pane beside the game can
+                 * now make, the tabs and the plus are cut off at its edge
+                 * instead of painting over the buttons after it.
                  */}
-                <div role="tablist" className="flex min-w-0 flex-1 items-center gap-[5px] overflow-hidden">
-                    {/*
-                     * A tab and its close are one object: the close sits inside
-                     * the tab it shuts, so it reads as part of that workspace
-                     * rather than as another piece of the bar's furniture. Main
-                     * asks first when the tab holds the game. A right-click
-                     * raises the tab's own menu, which offers Close Tab and
-                     * which main builds, as it does every pane menu. Setups
-                     * are the bar's Setups menu, which opens into the tab in
-                     * front.
-                     */}
-                    {state.tabs.map(tab => (
-                        <Tab
-                            key={tab.id}
-                            role="tab"
-                            label={tab.label}
-                            title={tabTitle(tab)}
-                            open={tab.active}
-                            after={<TabMarks tab={tab} />}
-                            onSelect={() => void window.zanaris.panes.selectTab(tab.id)}
-                            onClose={() => void window.zanaris.panes.closeTab(tab.id)}
-                            onContextMenu={event => {
-                                event.preventDefault();
-                                void window.zanaris.panes.tabMenu(tab.id, event.clientX, event.clientY);
-                            }}
-                        />
-                    ))}
+                <div style={TABS_BOX} className="flex min-w-0 flex-1 items-center gap-[5px] overflow-hidden">
+                    <div role="tablist" className="flex min-w-0 items-center gap-[5px] overflow-hidden">
+                        {/*
+                         * A tab and its close are one object: the close sits
+                         * inside the tab it shuts, so it reads as part of that
+                         * workspace rather than as another piece of the bar's
+                         * furniture. Main asks first when the tab holds the
+                         * game. The only tab's close is the window's, and is
+                         * named so; the window's own confirm is what asks
+                         * then. A right-click raises the tab's own menu, which
+                         * offers Close Tab (Close Window on the only one) and
+                         * which main builds, as it does every pane menu. In a
+                         * narrow bar a resting tab leaves its close to that
+                         * menu (`ROOM_FOR_CLOSES`). Setups are the bar's
+                         * Setups menu, which opens into the tab in front.
+                         */}
+                        {state.tabs.map(tab => (
+                            <Tab
+                                key={tab.id}
+                                role="tab"
+                                label={tab.label}
+                                title={tabTitle(tab)}
+                                open={tab.active}
+                                after={<TabMarks tab={tab} />}
+                                onSelect={() => void window.zanaris.panes.selectTab(tab.id)}
+                                onClose={() => void window.zanaris.panes.closeTab(tab.id)}
+                                closeLabel={state.tabs.length === 1 ? 'Close window' : undefined}
+                                compact={rects.tabBar.width < ROOM_FOR_CLOSES}
+                                onContextMenu={event => {
+                                    event.preventDefault();
+                                    void window.zanaris.panes.tabMenu(tab.id, event.clientX, event.clientY);
+                                }}
+                            />
+                        ))}
+                    </div>
                     <button
                         type="button"
                         title="New tab"
@@ -771,6 +824,7 @@ export default function Shell(): ReactNode {
                  */}
                 <button
                     type="button"
+                    title="Add a pane beside the others"
                     aria-haspopup="menu"
                     onClick={event => {
                         const box = event.currentTarget.getBoundingClientRect();
@@ -862,13 +916,13 @@ export default function Shell(): ReactNode {
                             readout={
                                 pane.content.kind === 'game' ? (
                                     <>
-                                        <GameReadout state={state} width={pane.rect.width} />
+                                        {pane.notice ? <GameStopped notice={pane.notice} /> : <GameReadout state={state} width={pane.rect.width} />}
                                         {state.chat.ping && <PingButton ping={state.chat.ping} />}
                                         {pane.clocks && <GameClocks view={state.timers} />}
                                     </>
                                 ) : undefined
                             }
-                            grab={grab({ kind: 'pane', paneId: pane.paneId })}
+                            grab={state.panes.length > 1 ? grab({ kind: 'pane', paneId: pane.paneId }) : undefined}
                             grabbing={drag !== null && carries(drag.from, pane.paneId)}
                         />
                         <PaneBody pane={pane} state={state} grabRoom={grabRoom} />

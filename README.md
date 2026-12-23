@@ -162,7 +162,9 @@ alert sound was tried first and was too quiet.
 The time is the largest thing in each row, with the clock's name, its kind and
 AFK mode small above it and Start or Pause, Reset and Edit as small glyphs beside
 it. One button in the pane is gold at a time — Add, or Save while a form is open —
-and the rest are quiet.
+and the rest are quiet. One form is open at a time: while it is, Add and every
+other clock's Edit wait for it to be saved or cancelled, so no half-made edit
+is thrown away, and a clock you added asks before it is deleted.
 
 Every server comes with two countdowns. **AFK** is 90 seconds with a 15-second
 threshold and AFK mode on: a click or key anywhere in the game pane starts it
@@ -794,10 +796,10 @@ Cmd/Ctrl+W, which took the keys from Close Pane, and on Windows and Linux its
 Window menu carried a second Close with the same keys, so that menu is
 written out there with Minimize alone.
 
-Each tab carries its close inside it and is named for its **first pane**, the
-top-left one, in the words that pane's header uses — a link's curated name, a
-tool's name, "Game" or "Empty" — so clicking between panes never renames the
-tab under the pointer. Closing a tab that holds the game asks first, as closing
+Each tab carries its close inside it (but see below for a narrow window) and
+is named for its **first pane**, the top-left one, in the words that pane's
+header uses — a link's curated name, a tool's name, "Game" or "Empty" — so
+clicking between panes never renames the tab under the pointer. Closing a tab that holds the game asks first, as closing
 the game's own pane does: either one destroys the game view and logs the player
 out, rather than leaving a live game in the world with nowhere to show it.
 
@@ -942,8 +944,11 @@ setups carried a size, is fitted to the tab by its proportions and leaves the
 window alone.
 
 Right-clicking a tab offers **Close Tab**, the same close as the one inside the
-tab. That menu used to save the tab's arrangement and load one into it; Setups
-took that over, since a setup goes into whichever tab is in front.
+tab. On the only tab, whose close closes the window, the menu offers
+**Close Window** instead, and the close's tooltip says it too. In a narrow
+window a tab that is not the open one leaves out its close, and the menu is
+where it is. That menu used to save the tab's arrangement and load one into
+it; Setups took that over, since a setup goes into whichever tab is in front.
 
 The window used to save its arrangement after every split and seam drag, which
 made the last accident the thing the next window opened with, and left nothing

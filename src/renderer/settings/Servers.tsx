@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { NewServerInput } from '../../shared/catalog.ts';
 import type { ServerRow, ServersView } from '../../main/servers.ts';
 
@@ -12,8 +12,6 @@ import type { ServerRow, ServersView } from '../../main/servers.ts';
  * game window's pane, the other this section of Settings.
  */
 const BUTTON_SIZE: CSSProperties = { fontSize: 13, padding: '1px 8px' };
-/* The startup checkbox wears the gold the client's own accents do. */
-const ACCENT: CSSProperties = { accentColor: 'var(--color-gold)' };
 /* The add form's fields, one quiet sunk box each — the same class `Timers.tsx` uses for its own, and the theme editor's. */
 export const FIELD = 'sunk w-full min-w-0 px-[7px] py-[3px] font-sans text-[13px] text-cream placeholder:text-faint';
 
@@ -21,7 +19,7 @@ export const FIELD = 'sunk w-full min-w-0 px-[7px] py-[3px] font-sans text-[13px
 export function QuietButton({ onClick, disabled = false, children }: { onClick?: () => void; disabled?: boolean; children: ReactNode }): ReactNode {
     return (
         <button type="button" disabled={disabled} onClick={onClick} style={BUTTON_SIZE} className="btn group shrink-0">
-            <span className={disabled ? 'text-faint' : 'text-dim group-hover:text-cream'}>{children}</span>
+            <span className="text-dim group-hover:text-cream">{children}</span>
         </button>
     );
 }
@@ -31,7 +29,7 @@ export function QuietButton({ onClick, disabled = false, children }: { onClick?:
  * flight, and on an answer either runs `onDone` (nothing to say — the caller
  * decides what "worked" means, since a removed row's own answer is to
  * disappear when Settings' next state arrives, where a saved form's is to
- * clear itself) or shows the refusal. Shared by the row's Remove and the add
+ * close and say what it added) or shows the refusal. Shared by the row's Remove and the add
  * form's Save so a refusal — a built-in guard, or servers.json having changed
  * since Settings last read it, from a hand edit the kit picks up on focus —
  * is never silently dropped.
@@ -57,7 +55,7 @@ function Row({ row }: { row: ServerRow }): ReactNode {
             <div className="flex min-w-0 items-center gap-1">
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
                 {row.revision !== null && (
-                    <span className="shrink-0 border border-edge-lit px-[3px] text-[10px] leading-[13px] text-dim">rev {row.revision}</span>
+                    <span className="shrink-0 border border-edge-lit px-[3px] text-[11px] leading-[14px] text-dim">rev {row.revision}</span>
                 )}
                 <button type="button" style={BUTTON_SIZE} className="btn group shrink-0" onClick={() => void window.zanaris.servers.open(row.id)}>
                     <span className="text-dim group-hover:text-cream">Open</span>
@@ -70,15 +68,18 @@ function Row({ row }: { row: ServerRow }): ReactNode {
                  * Ticked for what a launch opens, the fallback included, and
                  * held ticked on the only one: a launch always opens a server,
                  * so unticking the last would only bring it straight back
-                 * (`servers.nextStartup`). Its tooltip says why it will not move.
+                 * (`servers.nextStartup`). While it is held the label dims and
+                 * carries the tooltip saying why, since a disabled box shows
+                 * none of its own to the pointer over the words.
                  */}
-                <label className="flex items-center gap-2 text-[12px] text-cream">
+                <label
+                    title={row.onlyStartup ? 'Tick another to stop opening this one' : undefined}
+                    className={`flex items-center gap-2 text-[12px] ${row.onlyStartup ? 'text-dim' : 'text-cream'}`}
+                >
                     <input
                         type="checkbox"
                         checked={row.atStartup}
                         disabled={row.onlyStartup}
-                        title={row.onlyStartup ? 'Tick another to stop opening this one' : undefined}
-                        style={ACCENT}
                         onChange={e => void window.zanaris.servers.setStartup(row.id, e.target.checked)}
                     />
                     Open at startup
@@ -137,13 +138,40 @@ function toInput(draft: NewServerDraft): NewServerInput {
  * no per-field problem to show, because there is no rule here to check it
  * against. See `toInput` and the ruling above `readNewServerInput`.
  */
-function Field({ id, label, value, onChange, placeholder }: { id: string; label: string; value: string; onChange: (value: string) => void; placeholder?: string }): ReactNode {
+function Field({
+    id,
+    label,
+    value,
+    onChange,
+    placeholder,
+    autoFocus,
+    inputMode,
+    spellCheck
+}: {
+    id: string;
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+    autoFocus?: boolean;
+    inputMode?: 'numeric';
+    spellCheck?: boolean;
+}): ReactNode {
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
             <label htmlFor={id} className="text-[12px] text-dim">
                 {label}
             </label>
-            <input id={id} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} className={FIELD} />
+            <input
+                id={id}
+                value={value}
+                placeholder={placeholder}
+                autoFocus={autoFocus}
+                inputMode={inputMode}
+                spellCheck={spellCheck}
+                onChange={e => onChange(e.target.value)}
+                className={FIELD}
+            />
         </div>
     );
 }
@@ -154,13 +182,20 @@ function Field({ id, label, value, onChange, placeholder }: { id: string; label:
  * main's refusal through the same round-trip `Timers.tsx`'s form uses. Save
  * is disabled only while name or address is blank, which is a blank check,
  * not a second copy of the rules.
+ *
+ * It opens at the end of a list that scrolls, so it brings itself into view
+ * and puts the cursor in Name. Escape is Cancel. `onDone` is told the name of
+ * the server it added, or null for a cancel.
  */
-function AddServerForm({ onDone }: { onDone: () => void }): ReactNode {
+function AddServerForm({ onDone }: { onDone: (added: string | null) => void }): ReactNode {
     const id = useId();
+    const formRef = useRef<HTMLFormElement>(null);
     const [draft, setDraft] = useState<NewServerDraft>(EMPTY_DRAFT);
     const [refusal, setRefusal] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const saveable = draft.name.trim() !== '' && draft.url.trim() !== '' && !busy;
+
+    useEffect(() => formRef.current?.scrollIntoView({ block: 'nearest' }), []);
 
     const change = (patch: Partial<NewServerDraft>): void => {
         setDraft(current => ({ ...current, ...patch }));
@@ -169,16 +204,37 @@ function AddServerForm({ onDone }: { onDone: () => void }): ReactNode {
 
     const submit = (event: FormEvent): void => {
         event.preventDefault();
-        void send(window.zanaris.servers.add(toInput(draft)), setBusy, setRefusal, () => setDraft(EMPTY_DRAFT));
+        const name = draft.name.trim();
+        void send(window.zanaris.servers.add(toInput(draft)), setBusy, setRefusal, () => {
+            setDraft(EMPTY_DRAFT);
+            onDone(name);
+        });
     };
 
     return (
-        <form onSubmit={submit} className="flex flex-col gap-2">
-            <Field id={`${id}-name`} label="Name" value={draft.name} onChange={name => change({ name })} />
-            <Field id={`${id}-url`} label="Address" value={draft.url} onChange={url => change({ url })} />
-            <Field id={`${id}-revision`} label="Revision" value={draft.revision} onChange={revision => change({ revision })} placeholder="Optional" />
-            <Field id={`${id}-wiki`} label="Wiki" value={draft.wikiHome} onChange={wikiHome => change({ wikiHome })} />
-            <Field id={`${id}-notes`} label="Notes" value={draft.notes} onChange={notes => change({ notes })} />
+        <form
+            ref={formRef}
+            onSubmit={submit}
+            onKeyDown={e => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    onDone(null);
+                }
+            }}
+            className="flex flex-col gap-2"
+        >
+            <Field id={`${id}-name`} label="Name" value={draft.name} onChange={name => change({ name })} autoFocus />
+            <Field id={`${id}-url`} label="Address" value={draft.url} onChange={url => change({ url })} placeholder="e.g. play.example.com" spellCheck={false} />
+            <Field
+                id={`${id}-revision`}
+                label="Revision"
+                value={draft.revision}
+                onChange={revision => change({ revision })}
+                placeholder="Optional"
+                inputMode="numeric"
+            />
+            <Field id={`${id}-wiki`} label="Wiki address" value={draft.wikiHome} onChange={wikiHome => change({ wikiHome })} placeholder="Optional" spellCheck={false} />
+            <Field id={`${id}-notes`} label="Notes" value={draft.notes} onChange={notes => change({ notes })} placeholder="Optional" />
 
             {refusal && (
                 <p role="alert" className="text-[12px] text-warn">
@@ -187,19 +243,34 @@ function AddServerForm({ onDone }: { onDone: () => void }): ReactNode {
             )}
 
             <div className="flex items-center gap-1.5">
-                {/* The form's one gold button. Spent, not hidden, while it cannot be saved: Open and Remove keep their own quiet colour regardless. */}
-                <button type="submit" disabled={!saveable} style={saveable ? BUTTON_SIZE : { ...BUTTON_SIZE, color: 'var(--color-faint)' }} className="btn">
+                {/* The form's one gold button. Spent, not hidden, while it cannot be saved (`.btn:disabled`): Open and Remove keep their own quiet colour regardless. */}
+                <button type="submit" disabled={!saveable} style={BUTTON_SIZE} className="btn">
                     Save
                 </button>
-                <QuietButton onClick={onDone}>Cancel</QuietButton>
+                <QuietButton onClick={() => onDone(null)}>Cancel</QuietButton>
             </div>
         </form>
     );
 }
 
-/** The Servers section: every catalog entry, each with Open, a startup checkbox and — where the row allows it — Remove, plus a form to add one more. */
+/**
+ * The Servers section: every catalog entry, each with Open, a startup checkbox
+ * and — where the row allows it — Remove, plus a form to add one more. A save
+ * closes the form and says what it added, since the new row may be out of
+ * sight; a save or a cancel puts the cursor back on Add a server.
+ */
 export default function Servers({ view }: { view: ServersView }): ReactNode {
     const [adding, setAdding] = useState(false);
+    const [added, setAdded] = useState<string | null>(null);
+    const [refocus, setRefocus] = useState(false);
+    const addRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (!adding && refocus) {
+            addRef.current?.focus();
+            setRefocus(false);
+        }
+    }, [adding, refocus]);
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -209,7 +280,13 @@ export default function Servers({ view }: { view: ServersView }): ReactNode {
                 ))}
                 {adding && (
                     <li className="px-2 py-1.5">
-                        <AddServerForm onDone={() => setAdding(false)} />
+                        <AddServerForm
+                            onDone={name => {
+                                setAdding(false);
+                                setAdded(name);
+                                setRefocus(true);
+                            }}
+                        />
                     </li>
                 )}
             </ul>
@@ -217,11 +294,25 @@ export default function Servers({ view }: { view: ServersView }): ReactNode {
             {/* Exactly one gold `.btn` in this section at a time: this one while the form is closed, Save while it is open. */}
             <div className="flex items-center gap-2 px-2.5 pt-2 pb-1.5">
                 {!adding ? (
-                    <button type="button" onClick={() => setAdding(true)} style={BUTTON_SIZE} className="btn">
+                    <button
+                        ref={addRef}
+                        type="button"
+                        onClick={() => {
+                            setAdded(null);
+                            setAdding(true);
+                        }}
+                        style={BUTTON_SIZE}
+                        className="btn"
+                    >
                         Add a server
                     </button>
                 ) : (
                     <QuietButton disabled>Add a server</QuietButton>
+                )}
+                {added && !adding && (
+                    <p role="status" className="min-w-0 truncate text-[12px] text-dim">
+                        Added {added}.
+                    </p>
                 )}
             </div>
         </div>
