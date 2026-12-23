@@ -40,9 +40,9 @@ test('starts on the remembered world, detail and url', () => {
 });
 
 test('a template that needs an origin starts on the server url until a world is chosen', () => {
-    const s = new WorldSwitch(ZANARIS, 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', null);
+    const s = new WorldSwitch(ZANARIS, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1', null);
     assert.equal(s.world, 1);
-    assert.equal(s.url, 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(s.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
 });
 
 test('select moves to a listed world and returns the url to load', () => {
@@ -55,8 +55,8 @@ test('select moves to a listed world and returns the url to load', () => {
 });
 
 test('select on Zanaris uses the chosen world origin', () => {
-    const s = new WorldSwitch(ZANARIS, 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', null);
-    assert.equal(s.select({ id: 2, origin: 'https://w2.04.zanaris.rs' }), 'https://w2.04.zanaris.rs/rs2.cgi?lowmem=1');
+    const s = new WorldSwitch(ZANARIS, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1', null);
+    assert.equal(s.select({ id: 2, origin: 'https://w2.05.zanaris.rs' }), 'https://w2.05.zanaris.rs/rs2.cgi?lowmem=1');
 });
 
 test('setDetail reloads the current world at the other detail', () => {
@@ -67,8 +67,8 @@ test('setDetail reloads the current world at the other detail', () => {
 });
 
 test('setDetail on Zanaris keeps the current world origin', () => {
-    const s = new WorldSwitch(ZANARIS, 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', null);
-    assert.equal(s.setDetail('high'), 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=0');
+    const s = new WorldSwitch(ZANARIS, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1', null);
+    assert.equal(s.setDetail('high'), 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=0');
 });
 
 test('setDetail is refused when the server ignores detail', () => {

@@ -54,6 +54,18 @@ const LOSTCITY_HISCORES: HiscoresDef = {
     site: 'https://2004.lostcity.rs/hiscores'
 };
 
+/** Where Zanaris's built-in entry opens: World 1 of the 289 line. */
+const ZANARIS_URL = 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1';
+
+/**
+ * Every address the kit has shipped as Zanaris's `url` before the current
+ * one, matched exactly by `refreshZanaris`. A stored url found here was the
+ * kit's, never the player's, so it is moved to the current one; anything else
+ * the entry holds was typed by hand and is left alone. Append-only: an older
+ * install may still hold any of them.
+ */
+const ZANARIS_SHIPPED_URLS: readonly string[] = ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=1'];
+
 export const DEFAULT_SERVERS: readonly ServerDef[] = [
     {
         id: 'lostcity',
@@ -90,11 +102,15 @@ export const DEFAULT_SERVERS: readonly ServerDef[] = [
         id: 'zanaris',
         kind: 'remote',
         name: 'Zanaris',
-        url: 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1',
-        revision: 274,
+        url: ZANARIS_URL,
+        revision: 289,
         wiki: LOSTHQ,
         map: 'https://tools.losthq.rs/map',
-        hosts: ['w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
+        // `w1.04.zanaris.rs` is the 274 line's host and stays: an entry stored
+        // before the move still points there, and the refreshes below only
+        // touch an entry whose host is in this list. Dropping it would leave
+        // those installs on the old address with no way back to the new one.
+        hosts: ['w1.05.zanaris.rs', 'w2.05.zanaris.rs', 'w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
         notes: null,
         worlds: {
             source: { kind: 'zanaris', url: 'https://zanaris.rs/worlds.json' },
@@ -498,6 +514,7 @@ export class Catalog {
                 // this kit's loopback page and not whatever a newer kit wrote.
                 // In memory only: nothing is saved while `newer` is set.
                 this.refreshHomeServer();
+                this.refreshZanaris();
                 this.refreshHiscores();
                 this.refreshBookmarks();
                 this.refreshTimers();
@@ -507,11 +524,12 @@ export class Catalog {
             if (!migrated) throw new Error('not a catalog');
             this.servers = migrated;
             const refreshed = this.refreshHomeServer();
+            const moved = this.refreshZanaris();
             const adopted = this.refreshHiscores();
             const relinked = this.refreshBookmarks();
             const retimed = this.refreshTimers();
             // An older file is rewritten in the current shape; that is an upgrade, not a recovery.
-            if (refreshed || adopted || relinked || retimed || (parsed as { version?: unknown }).version !== 5) this.save();
+            if (refreshed || moved || adopted || relinked || retimed || (parsed as { version?: unknown }).version !== 5) this.save();
         } catch {
             renameSync(this.file, `${this.file}.broken-${Date.now()}`);
             this.servers = DEFAULT_SERVERS.map(copy);
@@ -661,6 +679,43 @@ export class Catalog {
         if (stored.url !== builtIn.url) {
             stored.url = builtIn.url;
             changed = true;
+        }
+        return changed;
+    }
+
+    /**
+     * Zanaris moved from revision 274 on the `.04` hosts to 289 on the `.05`
+     * ones, and a stored entry keeps the url and revision it was written with,
+     * so without this an existing install would go on naming rev 274 and
+     * opening the old host. Both are the kit's knowledge rather than the
+     * player's — for the revision always, for the url only while it is one the
+     * kit shipped (`ZANARIS_SHIPPED_URLS`). A url the player changed is theirs
+     * and stays, though its revision still follows the server's while it is
+     * on one of Zanaris's hosts.
+     *
+     * The guard is `refreshHiscores`'s: the same id, the same kind, and a url
+     * on one of the built-in's hosts, so a server of the player's own that took
+     * the id is never touched. Answers whether anything changed, so the file is
+     * only rewritten when it did.
+     */
+    private refreshZanaris(): boolean {
+        const builtIn = DEFAULT_SERVERS.find(s => s.id === 'zanaris');
+        if (!builtIn) return false;
+        let changed = false;
+        for (const stored of this.servers) {
+            if (stored.id !== builtIn.id || stored.kind !== builtIn.kind) continue;
+            // parseServerUrl first, as in refreshHiscores: a scheme-less url on
+            // disk would make hostOf throw and cost the player their catalog.
+            const url = parseServerUrl(stored.url);
+            if (!url.ok || !builtIn.hosts.includes(hostOf(url.url))) continue;
+            if (ZANARIS_SHIPPED_URLS.includes(stored.url)) {
+                stored.url = builtIn.url;
+                changed = true;
+            }
+            if (stored.revision !== builtIn.revision) {
+                stored.revision = builtIn.revision;
+                changed = true;
+            }
         }
         return changed;
     }

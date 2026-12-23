@@ -1,3 +1,4 @@
 [
-  {"id": 1, "name": "World 1", "region": "US-East", "members": true, "url": "https://w1.04.zanaris.rs"}
+  {"id": 1, "name": "World 1", "region": "US-East", "members": true, "url": "https://w1.05.zanaris.rs"},
+  {"id": 2, "name": "World 2", "region": "EU-Central", "members": true, "url": "https://w2.05.zanaris.rs"}
 ]
