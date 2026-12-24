@@ -40,7 +40,7 @@ export default function ChatUsers({
     return (
         <section aria-label={`${count === 1 ? '1 person' : `${count} people`} in ${channel.name}`} className={`sunk flex min-h-0 flex-col ${className}`}>
             {count === 0 ? (
-                <p className="px-2 py-1.5 text-[12px] text-faint">Nobody listed yet.</p>
+                <p className="px-2 py-1.5 text-[12px] text-dim">Nobody listed yet.</p>
             ) : (
                 <ul className="min-h-0 flex-1 overflow-y-auto py-1">
                     {channel.users.map(user => {
@@ -51,6 +51,7 @@ export default function ChatUsers({
                                 {/* A button, so the menu is a Tab and an Enter away as well as a click. */}
                                 <button
                                     type="button"
+                                    aria-haspopup="menu"
                                     title={ranks.length > 0 ? `${user.nick}, ${ranks.join(' and ')}` : user.nick}
                                     onClick={event => openUserMenu(paneId, user.nick, event, mention)}
                                     className="flex w-full min-w-0 items-baseline px-1.5 py-px text-left hover:bg-stone-lit/40"

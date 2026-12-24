@@ -21,11 +21,14 @@ function megabytes(bytes: number): string {
     return `${Math.round(bytes / 1_000_000)} MB`;
 }
 
-/** A build's action. A label of more than one word wraps inside it in a narrow pane, as Characters' do, rather than scrolling the list sideways. */
-function QuietButton({ onClick, disabled = false, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }): ReactNode {
+/**
+ * A build's action. A label of more than one word wraps inside it in a narrow pane, as Characters' do, rather than scrolling the list sideways.
+ * `label` names the build too, since every row's buttons say the same words.
+ */
+function QuietButton({ onClick, disabled = false, label, children }: { onClick: () => void; disabled?: boolean; label?: string; children: ReactNode }): ReactNode {
     return (
-        <button type="button" disabled={disabled} onClick={onClick} style={BUTTON_SIZE} className="btn group">
-            <span className={disabled ? 'text-faint' : 'text-dim group-hover:text-cream'}>{children}</span>
+        <button type="button" disabled={disabled} onClick={onClick} aria-label={label} style={BUTTON_SIZE} className="btn group">
+            <span className="text-dim group-hover:text-cream">{children}</span>
         </button>
     );
 }
@@ -43,6 +46,8 @@ function Row({ line, inUse, running, busy, act }: { line: BuildLine; inUse: bool
     const onDisk = line.state === 'installed' || line.state === 'outdated';
     const fetchable = line.state === 'absent' || line.state === 'outdated';
     const warn = line.state === 'outdated' || line.error !== null;
+    const use = line.state === 'installed' ? 'Use' : line.state === 'outdated' ? 'Update and use' : 'Download and use';
+    const download = line.state === 'outdated' ? 'Update' : 'Download';
     return (
         <li className="py-1.5">
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -62,18 +67,18 @@ function Row({ line, inUse, running, busy, act }: { line: BuildLine; inUse: bool
             <div className="mt-1 flex flex-wrap items-center gap-1">
                 {/* Use on a line that is not here downloads it first; main asks before restarting a running world. */}
                 {!inUse && (line.state === 'installed' || fetchable) && (
-                    <QuietButton disabled={busy} onClick={() => act(() => api.useBuild(line.id))}>
-                        {line.state === 'installed' ? 'Use' : line.state === 'outdated' ? 'Update and use' : 'Download and use'}
+                    <QuietButton disabled={busy} onClick={() => act(() => api.useBuild(line.id))} label={`${use} ${line.name}`}>
+                        {use}
                     </QuietButton>
                 )}
                 {fetchable && (
-                    <QuietButton disabled={busy} onClick={() => act(() => api.downloadBuild(line.id))}>
-                        {line.state === 'outdated' ? 'Update' : `Download`}
+                    <QuietButton disabled={busy} onClick={() => act(() => api.downloadBuild(line.id))} label={`${download} ${line.name}`}>
+                        {download}
                     </QuietButton>
                 )}
                 {/* Text, not a button: removing is rare, and main asks first. The running build is refused by main too. */}
                 {onDisk && !(inUse && running) && (
-                    <button type="button" disabled={busy} onClick={() => act(() => api.removeBuild(line.id))} className="group ml-0.5">
+                    <button type="button" disabled={busy} onClick={() => act(() => api.removeBuild(line.id))} aria-label={`Remove ${line.name}`} className="group ml-0.5">
                         <span className="text-[12px] text-dim underline-offset-2 group-hover:text-alarm group-hover:underline">Remove</span>
                     </button>
                 )}

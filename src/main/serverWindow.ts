@@ -325,6 +325,10 @@ export interface ServerWindow extends ServerWindowHandle {
     showAddPaneMenu(x: number, y: number): void;
     /** Raises the tab bar's Setups menu at a point in the window. */
     showSetupsMenu(x: number, y: number): void;
+    /** The Add pane menu's items, as `showAddPaneMenu` pops them: the narrow bar's More menu holds them as a submenu. */
+    addPaneMenuItems(): MenuItemConstructorOptions[];
+    /** The Setups menu's items, as `showSetupsMenu` pops them: the narrow bar's More menu holds them as a submenu. */
+    setupsMenuItems(): MenuItemConstructorOptions[];
     /** One of the built-in setups, into the tab in front, as its menu item does. `missing` when this window does not offer it. */
     openBuiltInSetup(id: BuiltInSetupId): Promise<'opened' | 'cancelled' | 'missing'>;
     /** Whether this window floats above other apps. Read back from the window itself, not from a flag kept beside it. */
@@ -376,7 +380,7 @@ export interface ServerWindow extends ServerWindowHandle {
      */
     closeTab(tabId: string): Promise<void>;
     selectTab(tabId: string): void;
-    /** Raises a tab's menu, which is Close Tab, at a point in the window. Setups are the tab bar's Setups menu. */
+    /** Raises a tab's menu, which is Close Tab, or Close Window on the only tab, at a point in the window. Setups are the tab bar's Setups menu. */
     showTabMenu(tabId: string, x: number, y: number): void;
     /**
      * Writes the tab in front's panes to a setup file, with the size of tab
@@ -1188,8 +1192,13 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
      */
     function showAddPaneMenu(x: number, y: number): void {
         if (win.isDestroyed()) return;
+        Menu.buildFromTemplate(addPaneMenuItems()).popup({ window: win, x: Math.round(x), y: Math.round(y) });
+    }
+
+    /** Add pane's items, for its own menu and for the narrow bar's More menu's submenu. */
+    function addPaneMenuItems(): MenuItemConstructorOptions[] {
         const items = addPaneItems({ tree: host.tree(), trees: host.trees(), tools, links: server.bookmarks, width: rects.tree.width });
-        const template: MenuItemConstructorOptions[] = items.flatMap((item, i): MenuItemConstructorOptions[] => [
+        return items.flatMap((item, i): MenuItemConstructorOptions[] => [
             ...(i > 0 && item.group === 'link' && items[i - 1]!.group !== 'link' ? [{ type: 'separator' as const }] : []),
             {
                 label: item.label,
@@ -1201,7 +1210,6 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
                 click: () => addPane(item.content)
             }
         ]);
-        Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 
     /**
@@ -1552,7 +1560,9 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
     // ── setups ───────────────────────────────────────────────────────────
 
     /**
-     * The menu a right-click on a tab raises, which is Close Tab.
+     * The menu a right-click on a tab raises, which is Close Tab — Close
+     * Window on the only tab, since closing that one closes the window
+     * (`tabs.closingTab`, the rule `closeTab` acts on).
      *
      * Setups are not on it: they live in the tab bar's Setups menu, because a
      * setup is opened into whichever tab is in front. The tab is brought to
@@ -1562,7 +1572,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
     function showTabMenu(tabId: string, x: number, y: number): void {
         if (win.isDestroyed() || !host.treeOf(tabId)) return;
         host.selectTab(tabId);
-        const template: MenuItemConstructorOptions[] = [{ label: 'Close Tab', click: () => void closeTab(tabId) }];
+        const template: MenuItemConstructorOptions[] = [{ label: host.closing(tabId) === 'window' ? 'Close Window' : 'Close Tab', click: () => void closeTab(tabId) }];
         Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 
@@ -1589,9 +1599,14 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
      */
     function showSetupsMenu(x: number, y: number): void {
         if (win.isDestroyed()) return;
+        Menu.buildFromTemplate(setupsMenuItems()).popup({ window: win, x: Math.round(x), y: Math.round(y) });
+    }
+
+    /** Setups' items, for its own menu and for the narrow bar's More menu's submenu. */
+    function setupsMenuItems(): MenuItemConstructorOptions[] {
         const tabId = activeTabId();
         const saved = savedSetups();
-        const template: MenuItemConstructorOptions[] = [
+        return [
             ...builtInSetups({ tools, gameHeight: content.game }).map(setup => ({
                 label: setup.name,
                 click: () => void openSetup(tabId, setup.tree, setup.size, setup.name)
@@ -1608,7 +1623,6 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
             { type: 'separator' },
             { label: 'Use for New Windows', submenu: newWindowsItems() }
         ];
-        Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(x), y: Math.round(y) });
     }
 
     /**
@@ -2236,6 +2250,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
         dropRoom,
         chatRenamed,
         showAddPaneMenu,
+        addPaneMenuItems,
         // Asked of the window rather than answered from a flag kept alongside
         // it. The window is where the state actually lives, so a copy here
         // would be a second one to keep in step, and the menu is built from
@@ -2285,6 +2300,7 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
         selectTab: tabId => host.selectTab(tabId),
         showTabMenu,
         showSetupsMenu,
+        setupsMenuItems,
         openBuiltInSetup,
         saveSetupTo,
         openSetupFrom,

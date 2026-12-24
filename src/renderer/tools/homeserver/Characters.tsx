@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { NAME_INPUT_MAX, nameProblem, toDisplayName } from '../../../shared/names';
 import { formatPlaytime, PROBLEM_LABEL, PROBLEM_TEXT, type CharacterAction, type CharacterInfo, type CharacterOutcome, type SaveSummary, type HomeServerView } from '../../../shared/homeserver';
 import { Caret } from '../../icons';
@@ -10,7 +10,6 @@ import { scrollClass, sectionClass } from './fill';
  * button's colour sits on a span inside it.
  */
 const BUTTON_SIZE: CSSProperties = { fontSize: 13, padding: '1px 8px' };
-const SPENT: CSSProperties = { ...BUTTON_SIZE, color: 'var(--color-faint)' };
 
 /*
  * A row is a bare `<button>`, so its padding is inline and its highlight is on
@@ -32,7 +31,7 @@ const ACTION: Record<Prompt['kind'], string> = { import: 'Import', rename: 'Rena
 function QuietButton({ onClick, disabled = false, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }): ReactNode {
     return (
         <button type="button" disabled={disabled} onClick={onClick} style={BUTTON_SIZE} className="btn group">
-            <span className={disabled ? 'text-faint' : 'text-dim group-hover:text-cream'}>{children}</span>
+            <span className="text-dim group-hover:text-cream">{children}</span>
         </button>
     );
 }
@@ -103,12 +102,16 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
     const api = window.zanaris.homeServer;
     const [prompt, setPrompt] = useState<Prompt | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    /* What the last change did, for the ones that change nothing in the list: a copy to another revision and an export. */
+    const [done, setDone] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const list = useRef<HTMLDivElement>(null);
 
-    /** Runs a change, shows a refusal, and calls `after` when the change went through. */
+    /** Runs a change, shows a refusal, and calls `after` when the change went through, which says so where the list would not. */
     const act = (change: () => Promise<CharacterOutcome>, after?: () => void): void => {
         setBusy(true);
         setNotice(null);
+        setDone(null);
         void change()
             .then(outcome => {
                 if (outcome.kind === 'refused') setNotice(outcome.message);
@@ -120,6 +123,7 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
     const pick = (): void => {
         setBusy(true);
         setNotice(null);
+        setDone(null);
         void api
             .pickImport()
             .then(picked => {
@@ -132,6 +136,7 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
 
     const ask = (kind: 'rename' | 'duplicate', from: string): void => {
         setNotice(null);
+        setDone(null);
         setPrompt({ kind, from, draft: kind === 'rename' ? toDisplayName(from) : '' });
     };
 
@@ -142,9 +147,15 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
             case 'duplicate':
                 return ask(action.kind, name);
             case 'copy-to':
-                return act(() => api.copyTo(name, action.revision));
+                return act(
+                    () => api.copyTo(name, action.revision),
+                    () => setDone(`Copied ${toDisplayName(name)} to rev ${action.revision}. It's in that revision's list.`)
+                );
             case 'export':
-                return act(() => api.exportCharacter(name));
+                return act(
+                    () => api.exportCharacter(name),
+                    () => setDone(`Exported ${toDisplayName(name)}.`)
+                );
             case 'delete':
                 return act(() => api.remove(name));
         }
@@ -171,10 +182,26 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
         act(change, () => setPrompt(null));
     };
 
+    /*
+     * Cancel, by its button or by Escape anywhere in the form. The form goes,
+     * and focus with it, so it is put on the list rather than left to fall to
+     * the page.
+     */
+    const cancel = (): void => {
+        setPrompt(null);
+        list.current?.focus();
+    };
+
+    const escape = (event: KeyboardEvent): void => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        cancel();
+    };
+
     return (
         <div className={sectionClass(wide)}>
             {/* The rows carry their own sides, so that a row's highlight reaches the well's. */}
-            <div className={`sunk ${scrollClass(wide)} py-1`}>
+            <div ref={list} tabIndex={-1} className={`sunk ${scrollClass(wide)} py-1`}>
                 {view.characters.length === 0 ? (
                     <p className={`py-1 text-dim ${wide ? 'px-2' : 'px-1'}`}>No characters yet. Log in with any name to make one.</p>
                 ) : (
@@ -187,7 +214,7 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
             </div>
 
             {prompt !== null && (
-                <form onSubmit={submit} className="flex flex-col gap-0.5">
+                <form onSubmit={submit} onKeyDown={escape} className="flex flex-col gap-0.5">
                     {/* The name here breaks where it is wider than the pane, as the list's do. */}
                     <label htmlFor={`${id}-name`} className="text-[12px] text-dim wrap-anywhere">
                         {promptLabel(prompt)}
@@ -211,14 +238,15 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
                             aria-describedby={`${id}-note`}
                             onChange={event => {
                                 setNotice(null);
+                                setDone(null);
                                 setPrompt({ ...prompt, draft: event.target.value });
                             }}
                             className={FIELD}
                         />
-                        <button type="submit" disabled={busy || problem !== null} style={busy || problem !== null ? SPENT : BUTTON_SIZE} className="btn shrink-0">
+                        <button type="submit" disabled={busy || problem !== null} style={BUTTON_SIZE} className="btn shrink-0">
                             {ACTION[prompt.kind]}
                         </button>
-                        <QuietButton onClick={() => setPrompt(null)}>Cancel</QuietButton>
+                        <QuietButton onClick={cancel}>Cancel</QuietButton>
                     </div>
                     <span id={`${id}-note`} className={`text-[12px] wrap-anywhere ${shown !== null ? 'text-warn' : 'text-dim'}`}>
                         {shown ??
@@ -234,6 +262,12 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
                 </form>
             )}
 
+            {done !== null && (
+                <p role="status" className="text-[12px] text-dim">
+                    {done}
+                </p>
+            )}
+
             {notice !== null && (
                 <p role="alert" className="text-[12px] text-warn">
                     {notice}
@@ -244,7 +278,7 @@ export default function Characters({ view, wide }: { view: HomeServerView; wide:
             {/* Actions run along the bottom of a panel here, as they do in the client's own interfaces. Import is gold until a name is being asked for. */}
             <div className="flex flex-wrap items-center gap-2">
                 {prompt === null ? (
-                    <button type="button" disabled={busy} onClick={pick} style={busy ? SPENT : BUTTON_SIZE} className="btn">
+                    <button type="button" disabled={busy} onClick={pick} style={BUTTON_SIZE} className="btn">
                         Import…
                     </button>
                 ) : (

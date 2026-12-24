@@ -68,6 +68,7 @@ const api: ZanarisApi = {
         setupsMenu: (x, y) => ipcRenderer.invoke(IPC.tabSetupsMenu, x, y),
         themeMenu: (x, y) => ipcRenderer.invoke(IPC.tabThemeMenu, x, y),
         serversMenu: (x, y) => ipcRenderer.invoke(IPC.tabServersMenu, x, y),
+        moreMenu: (x, y, whole) => ipcRenderer.invoke(IPC.tabMoreMenu, x, y, whole),
         appMenu: (x, y) => ipcRenderer.invoke(IPC.tabAppMenu, x, y),
         showHomeServer: () => ipcRenderer.invoke(IPC.tabShowHomeServer),
         openExternal: url => ipcRenderer.invoke(IPC.paneOpenExternal, url)

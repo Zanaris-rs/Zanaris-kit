@@ -67,7 +67,7 @@ function Row({ sprite, label, open, onOpen, link, wide }: { sprite: ReactNode; l
             <OpenExternal />
         </button>
     );
-    const marker = open && <span className="shrink-0 text-[12px] text-faint">open</span>;
+    const marker = open && <span className="shrink-0 text-[12px] text-dim">open</span>;
     const highlight = open ? 'bg-stone-lit' : 'hover:bg-stone-lit/40';
 
     if (!wide) {

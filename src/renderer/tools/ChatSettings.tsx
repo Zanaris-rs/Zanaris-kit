@@ -6,14 +6,15 @@ import { NICK_MAX, PASSWORD_MAX, formatAutoJoin, isConnectionWanted, passwordPro
  * One loud button at a time, as the rest of the pane has it. Offline, that is
  * Connect, in the red the chat's Send wears, because connecting is what this
  * tab is for. Connected, it is Save, in the gold the other tools' forms use,
- * spent until there is something to save; Disconnect is quiet beside it.
+ * spent until there is something to save; Disconnect is quiet beside it, and
+ * after it a quiet word that a save went through, since a save that changes
+ * nothing on screen — the notify box, a password — would otherwise say nothing.
  *
  * `.btn` and the base `button` rule are unlayered CSS, which beats a Tailwind
  * utility whatever the order, so a quiet button's colour sits on a span inside
  * it and every size is inline.
  */
 const BUTTON_SIZE: CSSProperties = { fontSize: 13, padding: '1px 8px' };
-const SPENT: CSSProperties = { ...BUTTON_SIZE, color: 'var(--color-faint)' };
 
 const FIELD = 'sunk w-full min-w-0 py-[3px] font-sans text-[13px] text-cream placeholder:text-faint';
 
@@ -40,9 +41,6 @@ function submitOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
 }
-
-/** The checkbox in the kit's gold, as the other forms draw theirs. */
-const ACCENT: CSSProperties = { accentColor: 'var(--color-gold)' };
 
 /**
  * The chat Settings tab: who you are in chat, the password NickServ knows you
@@ -71,6 +69,8 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
     const [forget, setForget] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    /* Whether the last thing done here was a save that went through while connected. Any edit, or Disconnect, takes it back. */
+    const [savedNote, setSavedNote] = useState(false);
 
     const nick = nickDraft ?? saved.nick ?? '';
     const channels = channelsDraft ?? formatAutoJoin(saved.autoJoin);
@@ -96,6 +96,7 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
     const edit = (apply: () => void): void => {
         apply();
         setRefusal(null);
+        setSavedNote(false);
     };
 
     /** Saves what changed. True when there was nothing to save or it was saved; false when main refused, with its reason shown. */
@@ -122,9 +123,12 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
         event.preventDefault();
         if (!valid || busy) return;
         setBusy(true);
+        /* Read before the save: Connect has its own outcome, the page going to chat, and a save with nothing in it has none to report. */
+        const saying = connected && changed;
         void (async () => {
             try {
                 if (!(await save())) return;
+                if (saying) setSavedNote(true);
                 if (!connected) {
                     await window.zanaris.chat.connect();
                     onConnected();
@@ -135,7 +139,7 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
         })();
     };
 
-    /* An empty nick is where a first run starts, not a mistake: the spent Connect button and the placeholder say enough until something is typed. */
+    /* An empty nick is where a first run starts, not a mistake: the helper under the field, the placeholder and the spent Connect button say enough until something is typed. */
     const shows = (field: 'nick' | 'channels'): boolean => !reading.ok && reading.problem.field === field && !(field === 'nick' && nick.trim() === '');
     const note = (field: 'nick' | 'channels'): ReactNode =>
         !reading.ok && shows(field) ? (
@@ -143,6 +147,9 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
                 {reading.problem.message}
             </span>
         ) : null;
+
+    /* What the nick is for, under the field when nothing more pressing is said there. */
+    const nickHelp = !shows('nick') && calledElse === null;
 
     const passwordPlaceholder = forget ? 'Forgotten when you save' : saved.hasPassword ? 'Saved — type to replace' : 'Optional';
     const field = `${FIELD} ${narrow ? FIELD_SIDES_NARROW : FIELD_SIDES}`;
@@ -168,14 +175,18 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
                             spellCheck={false}
                             placeholder="Pick a name"
                             aria-invalid={shows('nick')}
-                            aria-describedby={shows('nick') ? `${id}-nick-note` : undefined}
+                            aria-describedby={shows('nick') ? `${id}-nick-note` : nickHelp ? `${id}-nick-help` : undefined}
                             onChange={e => edit(() => setNickDraft(e.target.value))}
                             className={field}
                         />
                         {note('nick') ??
-                            (calledElse !== null && (
+                            (calledElse !== null ? (
                                 <span className="text-[12px] text-dim">
                                     Connected as <span className="text-cream">{calledElse}</span> for now.
+                                </span>
+                            ) : (
+                                <span id={`${id}-nick-help`} className="text-[12px] text-dim">
+                                    {saved.nick === null ? 'Pick one to connect. Everyone in chat sees it.' : 'What everyone in chat sees you as.'}
                                 </span>
                             ))}
                     </div>
@@ -223,13 +234,18 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
                             spellCheck={false}
                             placeholder="#LostHQ, #2004scape"
                             aria-invalid={shows('channels')}
-                            aria-describedby={shows('channels') ? `${id}-channels-note` : undefined}
+                            aria-describedby={shows('channels') ? `${id}-channels-note` : `${id}-channels-help`}
                             onChange={e => edit(() => setChannelsDraft(e.target.value))}
                             onKeyDown={submitOnEnter}
                             style={LIST}
                             className={field}
                         />
-                        {note('channels')}
+                        {/* Said because a channel taken off stays open after Save, which would look like the save failing. */}
+                        {note('channels') ?? (
+                            <span id={`${id}-channels-help`} className="text-[12px] text-dim">
+                                Joined on every Connect. Taking one off doesn't leave it now: close its tab for that.
+                            </span>
+                        )}
                     </div>
 
                     <div className={`flex min-w-0 flex-col gap-0.5 ${wide ? 'col-span-2' : ''}`}>
@@ -264,7 +280,7 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
                      * sides, leaving that room to the words.
                      */}
                     <label className={`flex items-start text-cream ${narrow ? 'gap-1.5' : 'gap-2'} ${wide ? 'col-span-2' : ''}`}>
-                        <input type="checkbox" checked={notify} onChange={e => edit(() => setNotifyDraft(e.target.checked))} style={ACCENT} className={narrow ? 'mx-0 mt-[3px]' : 'mt-[3px]'} />
+                        <input type="checkbox" checked={notify} onChange={e => edit(() => setNotifyDraft(e.target.checked))} className={narrow ? 'mx-0 mt-[3px]' : 'mt-[3px]'} />
                         <span className="min-w-0 break-words">Notify me of mentions and private messages</span>
                     </label>
                 </div>
@@ -280,16 +296,28 @@ export default function ChatSettings({ view, wide, narrow, onConnected }: { view
             <div className="flex flex-wrap items-center gap-1.5">
                 {connected ? (
                     <>
-                        <button type="submit" disabled={!changed || !valid || busy} style={changed && valid ? BUTTON_SIZE : SPENT} className="btn">
+                        <button type="submit" disabled={!changed || !valid || busy} style={BUTTON_SIZE} className="btn">
                             Save
                         </button>
-                        <button type="button" disabled={busy} onClick={() => void window.zanaris.chat.disconnect()} style={BUTTON_SIZE} className="btn group">
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                                setSavedNote(false);
+                                void window.zanaris.chat.disconnect();
+                            }}
+                            style={BUTTON_SIZE}
+                            className="btn group"
+                        >
                             <span className="text-dim group-hover:text-cream">Disconnect</span>
                         </button>
+                        <span aria-live="polite" className="text-[12px] text-dim">
+                            {savedNote ? 'Saved.' : ''}
+                        </span>
                     </>
                 ) : (
                     /* Connect saves first whatever changed, as Save would, though its name does not say so. */
-                    <button type="submit" disabled={!valid || busy} style={BUTTON_SIZE} className="btn btn-red disabled:opacity-60">
+                    <button type="submit" disabled={!valid || busy} style={BUTTON_SIZE} className="btn btn-red">
                         Connect
                     </button>
                 )}

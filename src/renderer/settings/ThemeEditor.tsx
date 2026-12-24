@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PresetCard } from '../../main/presets.ts';
 import { FITS, SHOW_MAX, contrastWarnings, presetUrl, type Fit, type ThemeColors, type ThemeDraft, type ThemeToken } from '../../shared/themes.ts';
 import { FIELD, QuietButton } from './Servers';
@@ -22,6 +22,17 @@ const HEX_FIELD = 'sunk w-[84px] shrink-0 px-[7px] py-[3px] font-mono text-[13px
 const ACCENT: CSSProperties = { accentColor: 'var(--color-gold)' };
 /* The picture the draft wears, marked as a chosen theme card is: gold over `.sunk`'s bevel. */
 const CHOSEN: CSSProperties = { borderColor: 'var(--color-gold)' };
+/*
+ * A thumbnail with keyboard focus: a ring outside the picture, in cream so it
+ * is not the chosen one's gold. Inline, because the global `:focus-visible`
+ * outline is unlayered and would beat a utility, and drawn inset it lands on
+ * the texture where it cannot be seen.
+ */
+const FOCUSED: CSSProperties = { outline: '2px solid var(--color-cream)', outlineOffset: 2 };
+/* A whole colour as typed, with or without its '#'. */
+const WHOLE_HEX = /^#?[0-9a-f]{6}$/i;
+/* A three-digit shorthand, expanded only when the field is left. */
+const SHORT_HEX = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i;
 
 /** Every token, in the words a player would use for it, grouped by what it paints. Each of the 21 appears once. */
 const GROUPS: readonly { title: string; rows: readonly [ThemeToken, string][] }[] = [
@@ -79,9 +90,11 @@ const FIRST_SHOW = 0.35;
  * repeats across, and the title screen filling the square — at full
  * strength rather than through the stone, so the picture itself is what is
  * chosen. The one the draft wears is marked; a click asks main to store it,
- * as Choose your own… does a file.
+ * as Choose your own… does a file. The one with keyboard focus wears a ring
+ * of its own outside the picture.
  */
 function Gallery({ presets, chosen, busy, onPick }: { presets: readonly PresetCard[]; chosen: string | null; busy: boolean; onPick: (preset: PresetCard) => void }): ReactNode {
+    const [focused, setFocused] = useState<string | null>(null);
     return (
         <ul className="grid grid-cols-6 gap-1.5">
             {presets.map(preset => {
@@ -95,11 +108,14 @@ function Gallery({ presets, chosen, busy, onPick }: { presets: readonly PresetCa
                             aria-label={preset.name}
                             title={preset.name}
                             onClick={() => onPick(preset)}
+                            onFocus={e => setFocused(e.currentTarget.matches(':focus-visible') ? preset.id : null)}
+                            onBlur={() => setFocused(f => (f === preset.id ? null : f))}
                             style={{
                                 backgroundImage: `url("${presetUrl(preset.id)}")`,
                                 backgroundSize: preset.fit === 'tile' ? '50%' : 'cover',
                                 backgroundPosition: 'center',
-                                ...(on ? CHOSEN : null)
+                                ...(on ? CHOSEN : null),
+                                ...(focused === preset.id ? FOCUSED : null)
                             }}
                             className="sunk aspect-square w-full"
                         />
@@ -116,13 +132,17 @@ function Gallery({ presets, chosen, busy, onPick }: { presets: readonly PresetCa
 
 /**
  * One colour: its name, a colour well, and a hex field. The field holds what
- * is typed and applies it only once it is a whole `#rrggbb`, so typing a
- * colour out never paints a half one; the well always holds a whole one.
+ * is typed and applies it only once it is six whole digits, with or without
+ * its '#', so typing a colour out never paints a half one; the well always
+ * holds a whole one. A three-digit shorthand is expanded when the field is
+ * left, never while it is typed, since it is also the start of six. Anything
+ * else is marked while it is there and put back when the field is left.
  */
 function ColorRow({ token, label, value, onChange }: { token: ThemeToken; label: string; value: string; onChange: (value: string) => void }): ReactNode {
     const id = useId();
     const [typed, setTyped] = useState(value);
     useEffect(() => setTyped(value), [value]);
+    const bad = typed !== value && !WHOLE_HEX.test(typed.trim()) && !SHORT_HEX.test(typed.trim());
     return (
         <li className="flex items-center gap-2 px-2 py-1">
             <label htmlFor={id} className="min-w-0 flex-1 truncate text-[12px] text-cream">
@@ -134,11 +154,20 @@ function ColorRow({ token, label, value, onChange }: { token: ThemeToken; label:
                 data-token={token}
                 value={typed}
                 spellCheck={false}
+                aria-invalid={bad || undefined}
+                title={bad ? 'Use #rrggbb' : undefined}
                 onChange={e => {
+                    const t = e.target.value.trim();
                     setTyped(e.target.value);
-                    if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase());
+                    if (WHOLE_HEX.test(t)) onChange((t.startsWith('#') ? t : `#${t}`).toLowerCase());
                 }}
-                onBlur={() => setTyped(value)}
+                onBlur={() => {
+                    const m = SHORT_HEX.exec(typed.trim());
+                    if (m) onChange(`#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}`.toLowerCase());
+                    setTyped(value);
+                }}
+                /* Inline, since `.sunk` is unlayered and its border would beat a utility. */
+                style={bad ? { borderColor: 'var(--color-warn)' } : undefined}
                 className={HEX_FIELD}
             />
         </li>
@@ -155,7 +184,10 @@ function ColorRow({ token, label, value, onChange }: { token: ThemeToken; label:
  * server keeps its own theme, that server's, which the editor then says
  * (`savesTo`); Cancel puts every window back.
  * Every colour is the player's to set; the warnings say when a pair reads
- * worse than 2004 stone's, and saving is still their call. A picture is one
+ * worse than 2004 stone's, and saving is still their call. They sit under
+ * Name, so the pinned bar also counts them, and a click there brings the
+ * list into view. Save waits for a name, the one thing a blank field always
+ * fails; every other rule is main's. A picture is one
  * of the kit's own, from the gallery, or a file chosen in a dialog of main's;
  * either way main stores it and answers its stored name.
  *
@@ -186,6 +218,8 @@ export default function ThemeEditor({
     const saved = initial.id !== null;
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);
     const warnings = contrastWarnings(draft.colors);
+    const warningsRef = useRef<HTMLDivElement>(null);
+    const named = draft.name.trim() !== '';
 
     const setColor = (token: ThemeToken, value: string): void => setDraft(d => ({ ...d, colors: { ...d.colors, [token]: value } as ThemeColors }));
 
@@ -246,6 +280,7 @@ export default function ThemeEditor({
                         id={nameId}
                         value={draft.name}
                         maxLength={40}
+                        aria-invalid={!named || undefined}
                         onChange={e => {
                             const name = e.target.value;
                             setDraft(d => ({ ...d, name }));
@@ -255,7 +290,7 @@ export default function ThemeEditor({
                 </div>
 
                 {warnings.length > 0 && (
-                    <div role="status" className="px-2.5 pt-2 text-[12px] text-warn">
+                    <div ref={warningsRef} role="status" className="px-2.5 pt-2 text-[12px] text-warn">
                         <p>Hard to read:</p>
                         <ul className="list-disc pl-5">
                             {warnings.map(w => (
@@ -322,7 +357,7 @@ export default function ThemeEditor({
                             </div>
                         </>
                     ) : (
-                        <p className="text-[12px] text-faint">PNG, JPEG, WebP or GIF, up to 10 MB.</p>
+                        <p className="text-[12px] text-dim">PNG, JPEG, WebP or GIF, up to 10 MB.</p>
                     )}
                 </div>
 
@@ -347,7 +382,7 @@ export default function ThemeEditor({
                     </p>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" disabled={busy} onClick={() => void save()} style={BUTTON_SIZE} className="btn">
+                    <button type="button" disabled={busy || !named} onClick={() => void save()} style={BUTTON_SIZE} className="btn">
                         Save
                     </button>
                     <QuietButton disabled={busy} onClick={onClose}>
@@ -356,7 +391,15 @@ export default function ThemeEditor({
                     <QuietButton disabled={busy} onClick={() => void exportTheme()}>
                         Export…
                     </QuietButton>
-                    {changed && <span className="text-[12px] text-faint">Unsaved changes</span>}
+                    {/* Text, not a `.btn`, so Save stays the bar's one gold button. */}
+                    {warnings.length > 0 && (
+                        <button type="button" className="group" onClick={() => warningsRef.current?.scrollIntoView({ block: 'nearest' })}>
+                            <span className="text-[12px] text-warn group-hover:underline">
+                                {warnings.length === 1 ? '1 pair hard to read' : `${warnings.length} pairs hard to read`}
+                            </span>
+                        </button>
+                    )}
+                    {changed && <span className="text-[12px] text-dim">Unsaved changes</span>}
                     {saved && (
                         <button type="button" disabled={busy} className="group ml-auto" onClick={() => void remove()}>
                             <span className="text-[12px] text-dim underline-offset-2 group-hover:text-alarm group-hover:underline">Delete</span>

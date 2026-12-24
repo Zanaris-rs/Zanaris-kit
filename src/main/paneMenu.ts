@@ -343,3 +343,30 @@ export function paneDropdown(opts: {
         gestures: paneMenuItems(opts.tree, opts.paneId, opts.rect, opts.sizes).filter(item => item.id === 'reset-game')
     };
 }
+
+/**
+ * One line of the narrow bar's More menu: a submenu standing in for a button
+ * of the bar, with that button's own menu in it; the line between; or
+ * Settings, standing in for the gear.
+ */
+export type MoreMenuEntry<T> = { kind: 'submenu'; label: string; submenu: readonly T[]; enabled: boolean } | { kind: 'separator' } | { kind: 'settings'; label: 'Settings…' };
+
+/**
+ * The More menu, which stands in for buttons the tab bar is too narrow to
+ * hold. At first that is Setups, Theme and Add pane, each a submenu holding
+ * exactly what its button's menu holds, in the order the buttons stand in
+ * the bar, so a player who knows one finds the same thing in the other.
+ * Narrower still the server button and the gear go too (`servers` given): the
+ * server's submenu first, named for it as its button is, and Settings last,
+ * where the gear stood. A submenu with nothing in it is greyed rather than
+ * left out, as a button would still be there. The items are whatever the
+ * caller builds, so the menus themselves stay where they are decided:
+ * `servers.serversMenu`, `addPaneItems`, the window's setups, and
+ * `appearance.themeMenu`.
+ */
+export function moreMenu<T>(parts: { setups: readonly T[]; theme: readonly T[]; addPane: readonly T[]; servers: { name: string; items: readonly T[] } | null }): MoreMenuEntry<T>[] {
+    const entry = (label: string, submenu: readonly T[]): MoreMenuEntry<T> => ({ kind: 'submenu', label, submenu, enabled: submenu.length > 0 });
+    const menus = [entry('Setups', parts.setups), entry('Theme', parts.theme), entry('Add Pane', parts.addPane)];
+    if (parts.servers === null) return menus;
+    return [entry(parts.servers.name, parts.servers.items), ...menus, { kind: 'separator' }, { kind: 'settings', label: 'Settings…' }];
+}

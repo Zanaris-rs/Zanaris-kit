@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from 'react';
 import { COMMAND_FILTERS, usage, visibleCommands, type CommandFilter, type CommandRef } from '../../../shared/commands';
+import type { HomeServerSection } from '../../../shared/homeserver';
 import Tab from '../../tab';
 import { scrollClass, sectionClass } from './fill';
 
@@ -28,14 +29,38 @@ function breakable(typed: string): ReactNode {
 }
 
 /**
+ * A section's name in a sentence, as a control that opens it, here and in
+ * the header's share warning. The base
+ * `button` rule's colour beats a utility on the button, so the hover sits on
+ * its span, and the rest is the sentence's.
+ */
+export function SectionLink({ label, onClick }: { label: string; onClick: () => void }): ReactNode {
+    return (
+        <button type="button" onClick={onClick} className="group">
+            <span className="underline underline-offset-2 group-hover:text-cream">{label}</span>
+        </button>
+    );
+}
+
+/**
  * The Commands section: the content's debug procs and the engine's own
  * commands, each as it is typed into the game's chat box. Shown and not sent:
  * the game reads keys and has no paste, so these are to read and type by
  * hand. Main hands over the procs when the section opens.
  */
-export default function Commands({ cheats, wide }: { cheats: boolean; wide: boolean }): ReactNode {
+export default function Commands({
+    cheats,
+    downloaded,
+    onOpen,
+    wide
+}: {
+    cheats: boolean;
+    downloaded: boolean;
+    onOpen: (section: HomeServerSection) => void;
+    wide: boolean;
+}): ReactNode {
     const id = useId();
-    /* Undefined while main is asked; null when this build has no list. */
+    /* Undefined while main is asked; null when this build has no list, or is not on disk to read one from. */
     const [procs, setProcs] = useState<CommandRef[] | null | undefined>(undefined);
     const [filter, setFilter] = useState<CommandFilter>('cheats');
     const [query, setQuery] = useState('');
@@ -56,11 +81,22 @@ export default function Commands({ cheats, wide }: { cheats: boolean; wide: bool
     return (
         <div className={sectionClass(wide)}>
             <div className="flex flex-col gap-1.5">
-                {!cheats && <p className="text-[12px] text-warn">Turn cheats on in World to use these.</p>}
+                {!cheats && (
+                    <p className="text-[12px] text-warn">
+                        Turn cheats on in <SectionLink label="World" onClick={() => onOpen('world')} /> to use these.
+                    </p>
+                )}
                 <p className="text-[12px] text-dim">
                     Type these in the game's chat. <code className="font-mono text-cream">::~help</code> lists common ones.
                 </p>
-                {procs === null && <p className="text-[12px] text-dim">This build lists no debug procs; engine commands only.</p>}
+                {procs === null &&
+                    (downloaded ? (
+                        <p className="text-[12px] text-dim">This build lists no debug procs; engine commands only.</p>
+                    ) : (
+                        <p className="text-[12px] text-dim">
+                            Download this build in <SectionLink label="Builds" onClick={() => onOpen('builds')} /> to list its debug procs. Engine commands only until then.
+                        </p>
+                    ))}
                 <input
                     type="search"
                     value={query}

@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { CUSTOM_TIMERS_MAX, TIMER_NAME_MAX, blankDraft, clockTone, clockValueAt, draftOf, formatClock, readDraft, type ClockView, type TimerDraft, type TimerProblem, type TimersView } from '../../shared/timers';
 import { playAlert } from '../alertSound';
 import { TONE_CLASS, useNow } from '../clocks';
@@ -19,7 +19,7 @@ import { Pause, Pencil, Play, Reload } from '../icons';
 const BUTTON_SIZE: CSSProperties = { fontSize: 13, padding: '1px 8px' };
 /* A duration preset: a number alone, with "min" said once after the row, so four of them fit beside the box in a 320px pane. */
 const PRESET_SIZE: CSSProperties = { fontSize: 13, padding: '1px 6px', minWidth: 26 };
-/* The slider and the checkbox wear the gold the rest of the controls do. */
+/* The slider wears the gold the rest of the controls do. */
 const ACCENT: CSSProperties = { accentColor: 'var(--color-gold)' };
 /* The pane header's own control size, so the row's icons match the ones above them. */
 const ICON_SIZE: CSSProperties = { width: 24, height: 22 };
@@ -49,24 +49,31 @@ const PRESET_MINUTES = [1, 5, 30, 60] as const;
 function QuietButton({ onClick, disabled = false, title, size = BUTTON_SIZE, children }: { onClick: () => void; disabled?: boolean; title?: string; size?: CSSProperties; children: ReactNode }): ReactNode {
     return (
         <button type="button" disabled={disabled} title={title} onClick={onClick} style={size} className="btn group">
-            <span className={disabled ? 'text-faint' : 'text-dim group-hover:text-cream'}>{children}</span>
+            <span className="text-dim group-hover:text-cream">{children}</span>
         </button>
     );
 }
 
-/** A clock's own control: a glyph on a small tile, named by its tooltip. `expanded` is Edit's, pressed into the stone while its form is open. */
-function IconButton({ label, onClick, expanded, children }: { label: string; onClick: () => void; expanded?: boolean; children: ReactNode }): ReactNode {
+/**
+ * A clock's own control: a glyph on a small tile, named by its tooltip.
+ * `expanded` is Edit's, pressed into the stone while its form is open.
+ * `disabled` is Edit's too, while another clock's form is open: the glyph
+ * goes faint and does not light on hover.
+ */
+function IconButton({ label, onClick, expanded, disabled = false, children }: { label: string; onClick: () => void; expanded?: boolean; disabled?: boolean; children: ReactNode }): ReactNode {
+    const glyph = expanded ? 'text-cream' : disabled ? 'text-faint' : 'text-dim group-hover:text-cream';
     return (
         <button
             type="button"
             title={label}
             aria-label={label}
             aria-expanded={expanded}
+            disabled={disabled}
             onClick={onClick}
             style={ICON_SIZE}
             className={`${expanded ? 'sunk' : 'tile'} group flex shrink-0 items-center justify-center`}
         >
-            <span className={`flex ${expanded ? 'text-cream' : 'text-dim group-hover:text-cream'}`}>{children}</span>
+            <span className={`flex ${glyph}`}>{children}</span>
         </button>
     );
 }
@@ -74,13 +81,17 @@ function IconButton({ label, onClick, expanded, children }: { label: string; onC
 /** A small fact about a clock beside its name: its kind, or AFK mode. */
 function Badge({ title, children }: { title?: string; children: ReactNode }): ReactNode {
     return (
-        <span title={title} className="shrink-0 border border-edge-lit px-[3px] text-[10px] leading-[13px] text-dim">
+        <span title={title} className="shrink-0 border border-edge-lit px-[3px] text-[11px] leading-[14px] text-dim">
             {children}
         </span>
     );
 }
 
-/** Which form is open. One at a time: two open forms is two half-edited clocks. */
+/**
+ * Which form is open. One at a time: two open forms is two half-edited clocks.
+ * So while one is open, Add timer and every other clock's Edit are spent
+ * rather than switching forms, which would throw the open one's edits away.
+ */
 type Open = { kind: 'clock'; id: string } | { kind: 'new' } | null;
 
 /**
@@ -110,7 +121,25 @@ export default function Timers({ view, width }: { view: TimersView; width: numbe
     const wide = width >= WIDE_ENOUGH;
     const now = useNow(view.clocks.some(clock => clock.phase === 'running'));
     const [open, setOpen] = useState<Open>(null);
-    const close = (): void => setOpen(null);
+    /*
+     * What opened the form, so closing it puts focus back there rather than
+     * on the page. Add timer is a different button while a form is open (the
+     * quiet one), so it is named rather than kept: the gold one it opened from
+     * is drawn again only once the form has closed.
+     */
+    const opener = useRef<HTMLElement | 'add' | null>(null);
+    const addButton = useRef<HTMLButtonElement>(null);
+    const openFrom = (next: Open): void => {
+        opener.current = next?.kind === 'new' ? 'add' : document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setOpen(next);
+    };
+    const close = (): void => {
+        setOpen(null);
+        requestAnimationFrame(() => {
+            const target = opener.current === 'add' ? addButton.current : opener.current;
+            if (target?.isConnected) target.focus();
+        });
+    };
     const row = wide ? ROW_WIDE : ROW_NARROW;
 
     return (
@@ -120,7 +149,7 @@ export default function Timers({ view, width }: { view: TimersView; width: numbe
                     const editing = open?.kind === 'clock' && open.id === clock.def.id;
                     return (
                         <li key={clock.def.id} className={`border-b border-edge-dark ${row} last:border-b-0`}>
-                            <ClockRow clock={clock} now={now} wide={wide} editing={editing} onEdit={() => setOpen(editing ? null : { kind: 'clock', id: clock.def.id })} />
+                            <ClockRow clock={clock} now={now} wide={wide} editing={editing} locked={open !== null && !editing} onEdit={() => (editing ? setOpen(null) : openFrom({ kind: 'clock', id: clock.def.id }))} />
                             {editing && <ClockForm clock={clock} wide={wide} onDone={close} />}
                         </li>
                     );
@@ -135,11 +164,11 @@ export default function Timers({ view, width }: { view: TimersView; width: numbe
             {/* Actions run along the bottom of a panel here, as they do in the client's own interfaces. */}
             <div className="flex flex-wrap items-center gap-2">
                 {open === null && !view.customsFull ? (
-                    <button type="button" onClick={() => setOpen({ kind: 'new' })} style={BUTTON_SIZE} className="btn">
+                    <button ref={addButton} type="button" onClick={() => openFrom({ kind: 'new' })} style={BUTTON_SIZE} className="btn">
                         Add timer
                     </button>
                 ) : (
-                    <QuietButton disabled={view.customsFull || open?.kind === 'new'} onClick={() => setOpen({ kind: 'new' })}>
+                    <QuietButton disabled title={view.customsFull ? undefined : 'Save or cancel the open timer first'} onClick={() => openFrom({ kind: 'new' })}>
                         Add timer
                     </QuietButton>
                 )}
@@ -161,7 +190,7 @@ export default function Timers({ view, width }: { view: TimersView; width: numbe
  * them. Were a wide row ever too short for them — a timer counting past 99
  * hours — the controls would go under them there too, rather than over them.
  */
-function ClockRow({ clock, now, wide, editing, onEdit }: { clock: ClockView; now: number; wide: boolean; editing: boolean; onEdit: () => void }): ReactNode {
+function ClockRow({ clock, now, wide, editing, locked, onEdit }: { clock: ClockView; now: number; wide: boolean; editing: boolean; locked: boolean; onEdit: () => void }): ReactNode {
     const { id, name, kind, afk } = clock.def;
     const running = clock.phase === 'running';
     return (
@@ -189,7 +218,7 @@ function ClockRow({ clock, now, wide, editing, onEdit }: { clock: ClockView; now
                     <IconButton label={`Reset ${name}`} onClick={() => void window.zanaris.timers.reset(id)}>
                         <Reload />
                     </IconButton>
-                    <IconButton label={`Edit ${name}`} expanded={editing} onClick={onEdit}>
+                    <IconButton label={locked ? `Edit ${name}: save or cancel the open timer first` : `Edit ${name}`} expanded={editing} disabled={locked} onClick={onEdit}>
                         <Pencil />
                     </IconButton>
                 </span>
@@ -212,6 +241,14 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
     const [draft, setDraft] = useState<TimerDraft>(() => (clock ? draftOf(clock.def) : blankDraft()));
     const [refusal, setRefusal] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    /* Delete asks once, on the form's own line: a clock deleted is gone from every window, and nothing brings it back. */
+    const [confirming, setConfirming] = useState(false);
+    const deleteRef = useRef<HTMLButtonElement>(null);
+    /* Keep, by its button or by Escape: the question goes, and focus goes back to the Delete that asked it rather than to the page. */
+    const keep = (): void => {
+        setConfirming(false);
+        requestAnimationFrame(() => deleteRef.current?.focus());
+    };
     const reading = readDraft(draft);
     const problem: TimerProblem | null = reading.ok ? null : reading.problem;
     const builtIn = clock?.builtIn ?? false;
@@ -221,6 +258,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
     const change = (patch: Partial<TimerDraft>): void => {
         setDraft(current => ({ ...current, ...patch }));
         setRefusal(null);
+        setConfirming(false);
     };
 
     const send = async (request: Promise<string | null>): Promise<void> => {
@@ -239,15 +277,35 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
         if (reading.ok) void send(window.zanaris.timers.save(reading.input));
     };
 
-    const note = (field: TimerProblem['field']): ReactNode => (problem?.field === field ? <span className="text-[12px] text-warn">{problem.message}</span> : null);
+    /* A field's problem, under it and named by it: `aria-describedby` points at the note, which is there only while the problem is. */
+    const noteId = (field: TimerProblem['field']): string => `${id}-${field}-note`;
+    const note = (field: TimerProblem['field']): ReactNode =>
+        problem?.field === field ? (
+            <span id={noteId(field)} className="text-[12px] text-warn">
+                {problem.message}
+            </span>
+        ) : null;
+    const invalid = (field: TimerProblem['field']): { 'aria-invalid': boolean; 'aria-describedby': string | undefined } => ({
+        'aria-invalid': problem?.field === field,
+        'aria-describedby': problem?.field === field ? noteId(field) : undefined,
+    });
+
+    /* Escape steps back once: out of Delete's question, else out of the form. */
+    const escape = (event: KeyboardEvent): void => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        if (confirming) keep();
+        else onDone();
+    };
 
     return (
-        <form onSubmit={submit} className={`flex flex-col gap-2${clock ? ' mt-2 border-t border-edge-dark pt-2' : ''}`}>
+        <form onSubmit={submit} onKeyDown={escape} className={`flex flex-col gap-2${clock ? ' mt-2 border-t border-edge-dark pt-2' : ''}`}>
             <div className="flex flex-col gap-0.5">
                 <label htmlFor={`${id}-name`} className="text-[12px] text-dim">
                     Name
                 </label>
-                <input id={`${id}-name`} value={draft.name} maxLength={TIMER_NAME_MAX} onChange={e => change({ name: e.target.value })} className={`${FIELD} w-[170px] max-w-full`} />
+                {/* Focused as the form opens, which also scrolls a new clock's form into view at the foot of the list. */}
+                <input id={`${id}-name`} autoFocus {...invalid('name')} value={draft.name} maxLength={TIMER_NAME_MAX} onChange={e => change({ name: e.target.value })} className={`${FIELD} w-[170px] max-w-full`} />
                 {note('name')}
             </div>
 
@@ -264,7 +322,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
              * at `PANE_MIN_WIDTH` "Countdown" is 66px of the 68 a half has.
              */}
             {!builtIn && (
-                <div role="radiogroup" aria-label="Kind" className={`sunk flex ${wide ? 'self-start p-[2px]' : 'flex-col'}`}>
+                <div role="group" aria-label="Kind" className={`sunk flex ${wide ? 'self-start p-[2px]' : 'flex-col'}`}>
                     {(['countdown', 'timer'] as const).map(kind => {
                         const chosen = draft.kind === kind;
                         const padding = wide ? '0 8px' : 0;
@@ -272,8 +330,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
                             <button
                                 key={kind}
                                 type="button"
-                                role="radio"
-                                aria-checked={chosen}
+                                aria-pressed={chosen}
                                 onClick={() => change({ kind })}
                                 style={chosen ? { padding } : { padding, border: '2px solid transparent' }}
                                 className={`group${chosen ? ' tile' : ''}`}
@@ -291,7 +348,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
                         Duration
                     </label>
                     <div className="flex flex-wrap items-center gap-1">
-                        <input id={`${id}-duration`} value={draft.duration} onChange={e => change({ duration: e.target.value })} placeholder="5:00" className={`${FIELD} mr-1 w-[84px]`} />
+                        <input id={`${id}-duration`} {...invalid('durationMs')} value={draft.duration} onChange={e => change({ duration: e.target.value })} placeholder="5:00" className={`${FIELD} mr-1 w-[84px]`} />
                         {PRESET_MINUTES.map(minutes => (
                             <QuietButton key={minutes} title={`${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`} size={PRESET_SIZE} onClick={() => change({ duration: `${minutes}:00` })}>
                                 {/* Arial, as the digits are: in the pixel face this row read "1 S 30 60". */}
@@ -308,7 +365,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
                 <label htmlFor={`${id}-threshold`} className="text-[12px] text-dim">
                     {draft.kind === 'countdown' ? 'Alert when this much is left' : 'Alert when this much has passed'}
                 </label>
-                <input id={`${id}-threshold`} value={draft.threshold} onChange={e => change({ threshold: e.target.value })} placeholder="0:30" className={`${FIELD} w-[84px] max-w-full`} />
+                <input id={`${id}-threshold`} {...invalid('thresholdMs')} value={draft.threshold} onChange={e => change({ threshold: e.target.value })} placeholder="0:30" className={`${FIELD} w-[84px] max-w-full`} />
                 {note('thresholdMs')}
             </div>
 
@@ -318,7 +375,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
                 </label>
                 {/* Narrow, the slider has a line of its own: beside the figure and Test it was left no width at all. */}
                 <div className={`flex items-center gap-2${wide ? '' : ' flex-wrap gap-y-1'}`}>
-                    <input id={`${id}-volume`} type="range" min={0} max={100} step={5} value={percent} onChange={e => change({ volume: Number(e.target.value) / 100 })} style={ACCENT} className={wide ? 'min-w-0 flex-1' : 'w-full'} />
+                    <input id={`${id}-volume`} {...invalid('volume')} type="range" min={0} max={100} step={5} value={percent} onChange={e => change({ volume: Number(e.target.value) / 100 })} style={ACCENT} className={wide ? 'min-w-0 flex-1' : 'w-full'} />
                     <span className="w-[38px] shrink-0 text-right text-[12px] text-cream tabular-nums">{percent}%</span>
                     <QuietButton disabled={percent === 0} onClick={() => void playAlert(draft.volume)}>
                         Test
@@ -329,7 +386,7 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
 
             {/* Narrow, the label runs to several lines, and the box stays level with the first. */}
             <label className={`flex gap-2 text-cream ${wide ? 'items-center' : 'items-start'}`}>
-                <input type="checkbox" checked={draft.afk} onChange={e => change({ afk: e.target.checked })} style={ACCENT} />
+                <input type="checkbox" checked={draft.afk} onChange={e => change({ afk: e.target.checked })} />
                 <span>
                     AFK mode <span className="text-[12px] text-dim">restarts on any click or key in the game</span>
                 </span>
@@ -342,16 +399,32 @@ function ClockForm({ clock, wide, onDone }: { clock: ClockView | null; wide: boo
             )}
 
             <div className="flex flex-wrap items-center gap-1.5">
-                {/* The form's one gold button. Spent, not hidden, while the form cannot be saved: the reason is under the field. */}
-                <button type="submit" disabled={!saveable} style={saveable ? BUTTON_SIZE : { ...BUTTON_SIZE, color: 'var(--color-faint)' }} className="btn">
+                {/* The form's one gold button. Spent, not hidden, while the form cannot be saved: the reason is under the field. `.btn:disabled` paints it spent. */}
+                <button type="submit" disabled={!saveable} style={BUTTON_SIZE} className="btn">
                     Save
                 </button>
                 <QuietButton onClick={onDone}>Cancel</QuietButton>
-                {clock && !builtIn && (
-                    /* Text, not a button: deleting is rare, and a red slab beside Save is the loudest thing in the form. */
-                    <button type="button" disabled={busy} onClick={() => void send(window.zanaris.timers.delete(clock.def.id))} className="group ml-auto">
+                {/*
+                 * Text, not a button: deleting is rare, and a red slab beside
+                 * Save is the loudest thing in the form. It asks first, on
+                 * this line, and Keep takes the focus, so a second Enter or
+                 * Space keeps the clock. Editing a field drops the question.
+                 */}
+                {clock && !builtIn && !confirming && (
+                    <button ref={deleteRef} type="button" disabled={busy} onClick={() => setConfirming(true)} className="group ml-auto">
                         <span className="text-[12px] text-dim underline-offset-2 group-hover:text-alarm group-hover:underline">Delete</span>
                     </button>
+                )}
+                {clock && !builtIn && confirming && (
+                    <span className="ml-auto flex flex-wrap items-center gap-x-1.5 text-[12px]">
+                        <span className="min-w-0 break-words text-dim">Delete {clock.def.name}?</span>
+                        <button type="button" disabled={busy} onClick={() => void send(window.zanaris.timers.delete(clock.def.id))} className="group">
+                            <span className="text-alarm underline-offset-2 group-hover:underline">Delete</span>
+                        </button>
+                        <button type="button" autoFocus onClick={keep} className="group">
+                            <span className="text-dim group-hover:text-cream">Keep</span>
+                        </button>
+                    </span>
                 )}
                 {clock && builtIn && clock.edited && (
                     <span className="ml-auto">

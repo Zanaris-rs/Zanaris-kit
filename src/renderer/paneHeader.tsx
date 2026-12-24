@@ -83,6 +83,17 @@ const STRIP: CSSProperties = { height: PANE_HEADER_HEIGHT, borderLeft: 'none', b
  */
 const NAME: CSSProperties = { minWidth: '2em' };
 /**
+ * The name held whole, for a header that carries a read-out (the game's). Two
+ * shrinking items share any shortfall by weight, so however heavily the
+ * read-out is weighted the name still gives up a fraction of a pixel, and a
+ * fraction is enough for `truncate` to cut "Game" to "Ga…". Held, the read-out
+ * takes all of it; below `ROOM_FOR_WHOLE_NAME` the name shrinks again, since
+ * a dropdown or a close pushed past the pane's edge is worse than a short name.
+ */
+const NAME_HELD: CSSProperties = { ...NAME, flexShrink: 0 };
+/** Below this a game pane's name may shrink with its read-out; see `NAME_HELD`. */
+const ROOM_FOR_WHOLE_NAME = 170;
+/**
  * Below this the strip has room for the name and the controls and nothing else.
  * The shell reading its own pane's width is the same thing chat does to choose
  * between its two shapes; it is presentation, not placement.
@@ -167,7 +178,9 @@ export default function PaneHeader({
          * grabbed anywhere along itself, and the spacer between the name and
          * the caret is the easiest part of a narrow header to hit. The handlers
          * ignore a press that began on a button, so the nav arrows and the
-         * caret still click rather than starting a drag nobody asked for.
+         * caret still click rather than starting a drag nobody asked for. A
+         * tab's lone pane has nowhere to be dragged to, so Shell gives its
+         * strip no `grab`, and no open hand promises a drag that never comes.
          */
         <div style={{ ...STRIP, cursor: grab ? (grabbing ? 'grabbing' : 'grab') : undefined }} {...grab} className="tile flex shrink-0 items-center gap-[5px] pl-1.5">
             {active && (
@@ -175,7 +188,7 @@ export default function PaneHeader({
                     <span className="sr-only">Active pane:</span>
                 </span>
             )}
-            <span title={pane.page?.url ?? pane.name} style={NAME} className="shrink truncate font-pixel text-[15px] text-gold">
+            <span title={pane.page?.url ?? pane.name} style={readout !== undefined && pane.rect.width >= ROOM_FOR_WHOLE_NAME ? NAME_HELD : NAME} className="shrink truncate font-pixel text-[15px] text-gold">
                 {pane.name}
             </span>
 
@@ -195,7 +208,7 @@ export default function PaneHeader({
                         can — it is the same word before, during and after a load. First to
                         go when the pane is too narrow for both, since the name is the pane's
                         identity and this is only its weather. */}
-                    {pane.page.loading && pane.rect.width >= ROOM_FOR_LOADING && <span className="min-w-0 shrink truncate text-[12px] text-faint">Loading…</span>}
+                    {pane.page.loading && pane.rect.width >= ROOM_FOR_LOADING && <span className="min-w-0 shrink truncate text-[12px] text-dim">Loading…</span>}
                 </>
             )}
 

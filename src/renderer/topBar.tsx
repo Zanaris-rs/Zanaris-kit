@@ -13,7 +13,7 @@ const STRIP_BAR: CSSProperties = { borderTop: 'none', borderLeft: 'none', border
  * in full screen, where the buttons are gone. Inline, so no build step
  * rewrites the `env()`.
  */
-const END_PADDING = 'calc(5px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))';
+export const END_PADDING = 'calc(5px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))';
 
 /**
  * How far in from the row's right end the bar's last control ends: the bar's
@@ -48,10 +48,12 @@ export default function TopBar({ frame, style, children }: { frame: WindowFrame;
              * them. An inset of zero leaves the left padding, and no buttons
              * at the end leave the right. Inline because a utility could not
              * carry a number main sends, nor keep an `env()` as written.
+             * `overflow-hidden` so a row too narrow for its controls cuts them
+             * off at its own edge rather than painting past it.
              */}
             <header
                 style={{ ...STRIP_BAR, paddingLeft: frame.buttonsInset || undefined, paddingRight: frame.buttonsAtEnd ? END_PADDING : undefined }}
-                className="tile flex flex-1 items-center gap-[5px] px-[5px]"
+                className="tile flex min-w-0 flex-1 items-center gap-[5px] overflow-hidden px-[5px]"
             >
                 {children}
             </header>
