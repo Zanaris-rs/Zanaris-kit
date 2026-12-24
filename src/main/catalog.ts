@@ -54,8 +54,14 @@ const LOSTCITY_HISCORES: HiscoresDef = {
     site: 'https://2004.lostcity.rs/hiscores'
 };
 
-/** Where Zanaris's built-in entry opens: World 1 of the 289 line. */
-const ZANARIS_URL = 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1';
+/**
+ * Zanaris's world hosts. The label carries no revision, so a revision bump
+ * renames nothing; the `.04` names the 274 line used now redirect here.
+ */
+const zanarisWorldHost = (world: number): string => `w${world}.play.zanaris.rs`;
+
+/** Where Zanaris's built-in entry opens: World 1. */
+const ZANARIS_URL = `https://${zanarisWorldHost(1)}/rs2.cgi?lowmem=1`;
 
 /**
  * Every address the kit has shipped as Zanaris's `url` before the current
@@ -110,7 +116,7 @@ export const DEFAULT_SERVERS: readonly ServerDef[] = [
         // before the move still points there, and the refreshes below only
         // touch an entry whose host is in this list. Dropping it would leave
         // those installs on the old address with no way back to the new one.
-        hosts: ['w1.05.zanaris.rs', 'w2.05.zanaris.rs', 'w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
+        hosts: [zanarisWorldHost(1), zanarisWorldHost(2), 'w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
         notes: null,
         worlds: {
             source: { kind: 'zanaris', url: 'https://zanaris.rs/worlds.json' },
@@ -684,7 +690,7 @@ export class Catalog {
     }
 
     /**
-     * Zanaris moved from revision 274 on the `.04` hosts to 289 on the `.05`
+     * Zanaris moved from revision 274 on the `.04` hosts to 289 on the `.play`
      * ones, and a stored entry keeps the url and revision it was written with,
      * so without this an existing install would go on naming rev 274 and
      * opening the old host. Both are the kit's knowledge rather than the

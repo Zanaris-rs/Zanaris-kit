@@ -50,7 +50,7 @@ test('expandTemplate fills world and detail for Lost City', () => {
 });
 
 test('expandTemplate uses the origin for Zanaris and refuses to guess one', () => {
-    assert.equal(expandTemplate(ZANARIS.template, { world: 1, origin: 'https://w1.05.zanaris.rs', detail: 'low' }), 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(expandTemplate(ZANARIS.template, { world: 1, origin: 'https://w1.play.zanaris.rs', detail: 'low' }), 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.throws(() => expandTemplate(ZANARIS.template, { world: 1, origin: null, detail: 'low' }), /origin/);
 });
 
@@ -60,8 +60,8 @@ test('expandTemplate ignores detail when the template has no lowmem, and leaves 
 });
 
 test('worldUrl takes the origin from the world when the template needs it', () => {
-    const world = { id: 1, name: 'World 1', region: null, members: null, players: null, origin: 'https://w1.05.zanaris.rs' };
-    assert.equal(worldUrl(ZANARIS, world, 'high'), 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=0');
+    const world = { id: 1, name: 'World 1', region: null, members: null, players: null, origin: 'https://w1.play.zanaris.rs' };
+    assert.equal(worldUrl(ZANARIS, world, 'high'), 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=0');
 });
 
 test('worldEndpoint takes the port from the scheme unless the url names one', () => {
@@ -117,11 +117,11 @@ test('parseLosthqWorlds sorts by id and rejects junk', () => {
 test('parseZanarisWorlds reads worlds.json and trims a trailing slash off the origin', () => {
     const worlds = parseZanarisWorlds(fixture('zanaris-worlds.json'));
     assert.deepEqual(worlds, [
-        { id: 1, name: 'World 1', region: 'US-East', members: true, players: null, origin: 'https://w1.05.zanaris.rs' },
-        { id: 2, name: 'World 2', region: 'EU-Central', members: true, players: null, origin: 'https://w2.05.zanaris.rs' }
+        { id: 1, name: 'World 1', region: 'US-East', members: true, players: null, origin: 'https://w1.play.zanaris.rs' },
+        { id: 2, name: 'World 2', region: 'EU-Central', members: true, players: null, origin: 'https://w2.play.zanaris.rs' }
     ]);
-    const slashed = parseZanarisWorlds([{ id: 2, name: 'World 2', region: 'EU-Central', members: false, url: 'https://w2.05.zanaris.rs/' }]);
-    assert.equal(slashed[0]!.origin, 'https://w2.05.zanaris.rs');
+    const slashed = parseZanarisWorlds([{ id: 2, name: 'World 2', region: 'EU-Central', members: false, url: 'https://w2.play.zanaris.rs/' }]);
+    assert.equal(slashed[0]!.origin, 'https://w2.play.zanaris.rs');
 });
 
 test('parseZanarisWorlds and parseZanarisWorldInfo reject junk', () => {
@@ -158,15 +158,15 @@ test('listWorlds fetches the Zanaris list then every world.json, tolerating a fa
             asked.push(url);
             if (url === 'https://zanaris.rs/worlds.json') {
                 return [
-                    { id: 1, name: 'World 1', region: 'US-East', members: true, url: 'https://w1.05.zanaris.rs' },
-                    { id: 2, name: 'World 2', region: 'EU-Central', members: true, url: 'https://w2.05.zanaris.rs' }
+                    { id: 1, name: 'World 1', region: 'US-East', members: true, url: 'https://w1.play.zanaris.rs' },
+                    { id: 2, name: 'World 2', region: 'EU-Central', members: true, url: 'https://w2.play.zanaris.rs' }
                 ];
             }
-            if (url === 'https://w1.05.zanaris.rs/world.json') return { id: 1, members: true, players: 3, maxPlayers: 150 };
+            if (url === 'https://w1.play.zanaris.rs/world.json') return { id: 1, members: true, players: 3, maxPlayers: 150 };
             throw new Error('down');
         }
     );
-    assert.deepEqual(asked, ['https://zanaris.rs/worlds.json', 'https://w1.05.zanaris.rs/world.json', 'https://w2.05.zanaris.rs/world.json']);
+    assert.deepEqual(asked, ['https://zanaris.rs/worlds.json', 'https://w1.play.zanaris.rs/world.json', 'https://w2.play.zanaris.rs/world.json']);
     assert.equal(worlds[0]!.players, 3);
     assert.equal(worlds[1]!.players, null, 'a failed count leaves the world listed');
 });

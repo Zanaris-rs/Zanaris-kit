@@ -35,7 +35,7 @@ test('the built-in list is per server, Lost City first, with the settled revisio
     const byId = Object.fromEntries(DEFAULT_SERVERS.map(s => [s.id, s]));
     assert.equal(byId['lostcity']!.revision, 274);
     assert.equal(byId['zanaris']!.revision, 289);
-    assert.equal(byId['zanaris']!.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(byId['zanaris']!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.ok(byId['zanaris']!.hosts.includes('w1.04.zanaris.rs'), 'the 274 host stays, so a stored entry still on it is still recognised');
     assert.equal(byId['lostcitylabs']!.revision, null);
     assert.equal(byId['lostcitylabs']!.notes, 'May 2005 per Lost City Labs');
@@ -597,32 +597,32 @@ test("a server of the user's own that took a built-in id keeps its own hiscores"
     assert.equal(catalog.get('zanaris')!.url, 'https://play.example.com/rs2.cgi?lowmem=1');
 });
 
-// ── Zanaris's move from 274 on .04 to 289 on .05 ──────────────────────────
+// ── Zanaris's move from 274 on .04 to 289 on .play ──────────────────────────
 
 /** Zanaris as a kit before the move wrote it: everything current but the url and revision. */
 const storedBeforeTheMove = (over: Partial<ServerDef> = {}): ServerDef[] =>
     DEFAULT_SERVERS.map(s => (s.id === 'zanaris' ? { ...structuredClone(s), url: 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', revision: 274, ...over } : structuredClone(s)) as ServerDef);
 
-test('a stored Zanaris on the address the kit shipped for 274 moves to 289 and the .05 host, and the file is rewritten', () => {
+test('a stored Zanaris on the address the kit shipped for 274 moves to 289 and the .play host, and the file is rewritten', () => {
     const file = tempFile();
     writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove() }));
     const catalog = new Catalog(file);
     catalog.load();
     assert.equal(catalog.recovered, false, 'a move is not a recovery');
     const zanaris = catalog.get('zanaris')!;
-    assert.equal(zanaris.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(zanaris.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.equal(zanaris.revision, 289);
     assert.equal(serverMenuLabel(zanaris), 'Zanaris (rev 289)');
     assert.deepEqual(zanaris.hosts, DEFAULT_SERVERS.find(s => s.id === 'zanaris')!.hosts, 'and it gains the new hosts beside the old');
     const written = JSON.parse(readFileSync(file, 'utf8')) as { servers: ServerDef[] };
     const stored = written.servers.find(s => s.id === 'zanaris')!;
-    assert.equal(stored.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(stored.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.equal(stored.revision, 289);
     assert.equal(catalog.get('lostcity')!.revision, 274, 'Lost City is another server, and stays on 274');
 });
 
 test('a Zanaris url the player changed is left as it is, though its revision follows the server', () => {
-    for (const url of ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=0', 'w1.04.zanaris.rs/rs2.cgi?lowmem=1', 'https://w2.05.zanaris.rs/rs2.cgi?lowmem=1']) {
+    for (const url of ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=0', 'w1.04.zanaris.rs/rs2.cgi?lowmem=1', 'https://w2.play.zanaris.rs/rs2.cgi?lowmem=1']) {
         const file = tempFile();
         writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove({ url }) }));
         const catalog = new Catalog(file);
@@ -651,7 +651,7 @@ test("Zanaris's move runs once: the second launch changes nothing and writes not
     const mtime = statSync(file).mtimeMs;
     const again = new Catalog(file);
     again.load();
-    assert.equal(again.get('zanaris')!.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(again.get('zanaris')!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.equal(readFileSync(file, 'utf8'), first);
     assert.equal(statSync(file).mtimeMs, mtime, 'nothing changed, so nothing was written');
 });
@@ -662,7 +662,7 @@ test("a newer kit's list gets Zanaris's move in memory, and the file is left alo
     writeFileSync(file, text);
     const catalog = new Catalog(file);
     catalog.load();
-    assert.equal(catalog.get('zanaris')!.url, 'https://w1.05.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(catalog.get('zanaris')!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
     assert.equal(catalog.get('zanaris')!.revision, 289);
     assert.equal(readFileSync(file, 'utf8'), text);
 });
