@@ -34,7 +34,9 @@ test('the built-in list is per server, Lost City first, with the settled revisio
     assert.deepEqual(DEFAULT_SERVERS.map(s => s.id), ['lostcity', 'zanaris', 'lostcitylabs', 'singleplayer']);
     const byId = Object.fromEntries(DEFAULT_SERVERS.map(s => [s.id, s]));
     assert.equal(byId['lostcity']!.revision, 274);
-    assert.equal(byId['zanaris']!.revision, 274);
+    assert.equal(byId['zanaris']!.revision, 289);
+    assert.equal(byId['zanaris']!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.ok(byId['zanaris']!.hosts.includes('w1.04.zanaris.rs'), 'the 274 host stays, so a stored entry still on it is still recognised');
     assert.equal(byId['lostcitylabs']!.revision, null);
     assert.equal(byId['lostcitylabs']!.notes, 'May 2005 per Lost City Labs');
     assert.equal(byId['local'], undefined, 'your home server superseded the local server');
@@ -593,6 +595,76 @@ test("a server of the user's own that took a built-in id keeps its own hiscores"
     catalog.load();
     assert.equal(catalog.get('zanaris')!.hiscores, null, 'the id matches a built-in; the server does not');
     assert.equal(catalog.get('zanaris')!.url, 'https://play.example.com/rs2.cgi?lowmem=1');
+});
+
+// ── Zanaris's move from 274 on .04 to 289 on .play ──────────────────────────
+
+/** Zanaris as a kit before the move wrote it: everything current but the url and revision. */
+const storedBeforeTheMove = (over: Partial<ServerDef> = {}): ServerDef[] =>
+    DEFAULT_SERVERS.map(s => (s.id === 'zanaris' ? { ...structuredClone(s), url: 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', revision: 274, ...over } : structuredClone(s)) as ServerDef);
+
+test('a stored Zanaris on the address the kit shipped for 274 moves to 289 and the .play host, and the file is rewritten', () => {
+    const file = tempFile();
+    writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove() }));
+    const catalog = new Catalog(file);
+    catalog.load();
+    assert.equal(catalog.recovered, false, 'a move is not a recovery');
+    const zanaris = catalog.get('zanaris')!;
+    assert.equal(zanaris.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(zanaris.revision, 289);
+    assert.equal(serverMenuLabel(zanaris), 'Zanaris (rev 289)');
+    assert.deepEqual(zanaris.hosts, DEFAULT_SERVERS.find(s => s.id === 'zanaris')!.hosts, 'and it gains the new hosts beside the old');
+    const written = JSON.parse(readFileSync(file, 'utf8')) as { servers: ServerDef[] };
+    const stored = written.servers.find(s => s.id === 'zanaris')!;
+    assert.equal(stored.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(stored.revision, 289);
+    assert.equal(catalog.get('lostcity')!.revision, 274, 'Lost City is another server, and stays on 274');
+});
+
+test('a Zanaris url the player changed is left as it is, though its revision follows the server', () => {
+    for (const url of ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=0', 'w1.04.zanaris.rs/rs2.cgi?lowmem=1']) {
+        const file = tempFile();
+        writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove({ url }) }));
+        const catalog = new Catalog(file);
+        catalog.load();
+        assert.equal(catalog.recovered, false, url);
+        assert.equal(catalog.get('zanaris')!.url, url, 'not an address the kit shipped, so not the kit\'s to move');
+        assert.equal(catalog.get('zanaris')!.revision, 289, `${url}: still Zanaris's host, so still Zanaris's revision`);
+    }
+});
+
+test("a server of the player's own that took Zanaris's id keeps its url and revision", () => {
+    const file = tempFile();
+    const theirs = { ...structuredClone(V3_CUSTOM), id: 'zanaris', name: 'Zanaris', revision: 274, timers: newServerTimers() } as ServerDef;
+    writeFileSync(file, JSON.stringify({ version: 5, servers: [theirs] }));
+    const catalog = new Catalog(file);
+    catalog.load();
+    assert.equal(catalog.get('zanaris')!.url, 'https://play.example.com/rs2.cgi?lowmem=1');
+    assert.equal(catalog.get('zanaris')!.revision, 274);
+});
+
+test("Zanaris's move runs once: the second launch changes nothing and writes nothing", () => {
+    const file = tempFile();
+    writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove() }));
+    new Catalog(file).load();
+    const first = readFileSync(file, 'utf8');
+    const mtime = statSync(file).mtimeMs;
+    const again = new Catalog(file);
+    again.load();
+    assert.equal(again.get('zanaris')!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(readFileSync(file, 'utf8'), first);
+    assert.equal(statSync(file).mtimeMs, mtime, 'nothing changed, so nothing was written');
+});
+
+test("a newer kit's list gets Zanaris's move in memory, and the file is left alone", () => {
+    const file = tempFile();
+    const text = JSON.stringify({ version: CATALOG_VERSION + 1, servers: storedBeforeTheMove() });
+    writeFileSync(file, text);
+    const catalog = new Catalog(file);
+    catalog.load();
+    assert.equal(catalog.get('zanaris')!.url, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
+    assert.equal(catalog.get('zanaris')!.revision, 289);
+    assert.equal(readFileSync(file, 'utf8'), text);
 });
 
 test('a version 5 file round-trips through load untouched', () => {
