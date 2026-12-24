@@ -116,7 +116,7 @@ export const DEFAULT_SERVERS: readonly ServerDef[] = [
         // before the move still points there, and the refreshes below only
         // touch an entry whose host is in this list. Dropping it would leave
         // those installs on the old address with no way back to the new one.
-        hosts: [zanarisWorldHost(1), zanarisWorldHost(2), 'w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
+        hosts: [zanarisWorldHost(1), 'w1.04.zanaris.rs', 'zanaris.rs', '2004.losthq.rs', 'tools.losthq.rs', 'razgals.github.io'],
         notes: null,
         worlds: {
             source: { kind: 'zanaris', url: 'https://zanaris.rs/worlds.json' },

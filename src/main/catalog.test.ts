@@ -622,7 +622,7 @@ test('a stored Zanaris on the address the kit shipped for 274 moves to 289 and t
 });
 
 test('a Zanaris url the player changed is left as it is, though its revision follows the server', () => {
-    for (const url of ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=0', 'w1.04.zanaris.rs/rs2.cgi?lowmem=1', 'https://w2.play.zanaris.rs/rs2.cgi?lowmem=1']) {
+    for (const url of ['https://w1.04.zanaris.rs/rs2.cgi?lowmem=0', 'w1.04.zanaris.rs/rs2.cgi?lowmem=1']) {
         const file = tempFile();
         writeFileSync(file, JSON.stringify({ version: 5, servers: storedBeforeTheMove({ url }) }));
         const catalog = new Catalog(file);
