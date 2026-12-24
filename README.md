@@ -1089,7 +1089,7 @@ One capture run with every catalog server open at once:
 | Lost City (2), a setup saved and opened into a new tab (as a layout before 2026-09-26; as a setup, a run of 2026-09-26) | not reloaded — one load of the window in the log | tabs "Empty" and "Game": the file saved "game over chat", the new tab opened it at 765x809, the size it was saved at, so the window did not resize, and the game moved into it, leaving the first tab's game pane empty. `state.json` holds no setups. That run's shell shot of this step was not written: the window did not paint |
 | Lost City, Setups > Game, Chat and Tools, then its tools column closed pane by pane (2026-09-26) | kept at 408x809 through both — 408 wide because the seam drag earlier in the run left it there | the window went from 1482 to 732 wide: the game over chat, and a 320px column of Worlds, Hiscores and Timers beside it. The window could not grow the full height on that display, so chat gave up the difference and the game none. Closing the column's three panes took the window to 408, the game over chat alone |
 
-1344 tests cover the pure modules: layout, catalog (validation, defaults, file
+1492 tests cover the pure modules: layout, catalog (validation, defaults, file
 recovery, a version 1, 2 or 3 file each migrating into version 4, and a
 built-in's hiscores block re-adopted from the defaults), slots, tabs, the
 window registry, the world sources against the real API payloads (including a

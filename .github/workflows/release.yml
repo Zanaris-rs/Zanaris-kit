@@ -59,7 +59,7 @@ jobs:
       # One leg at a time, each uploading into the draft the check job made.
       max-parallel: 1
       matrix:
-        os: [macos-14, windows-latest, ubuntu-latest]
+        os: [macos-15, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
