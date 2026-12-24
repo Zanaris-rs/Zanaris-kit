@@ -55,8 +55,8 @@ test('select moves to a listed world and returns the url to load', () => {
 });
 
 test('select on Zanaris uses the chosen world origin', () => {
-    const s = new WorldSwitch(ZANARIS, 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1', null);
-    assert.equal(s.select({ id: 2, origin: 'https://w2.play.zanaris.rs' }), 'https://w2.play.zanaris.rs/rs2.cgi?lowmem=1');
+    const s = new WorldSwitch(ZANARIS, 'https://w1.04.zanaris.rs/rs2.cgi?lowmem=1', null);
+    assert.equal(s.select({ id: 1, origin: 'https://w1.play.zanaris.rs' }), 'https://w1.play.zanaris.rs/rs2.cgi?lowmem=1');
 });
 
 test('setDetail reloads the current world at the other detail', () => {

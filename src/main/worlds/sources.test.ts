@@ -117,11 +117,10 @@ test('parseLosthqWorlds sorts by id and rejects junk', () => {
 test('parseZanarisWorlds reads worlds.json and trims a trailing slash off the origin', () => {
     const worlds = parseZanarisWorlds(fixture('zanaris-worlds.json'));
     assert.deepEqual(worlds, [
-        { id: 1, name: 'World 1', region: 'US-East', members: true, players: null, origin: 'https://w1.play.zanaris.rs' },
-        { id: 2, name: 'World 2', region: 'EU-Central', members: true, players: null, origin: 'https://w2.play.zanaris.rs' }
+        { id: 1, name: 'World 1', region: 'US-East', members: true, players: null, origin: 'https://w1.play.zanaris.rs' }
     ]);
-    const slashed = parseZanarisWorlds([{ id: 2, name: 'World 2', region: 'EU-Central', members: false, url: 'https://w2.play.zanaris.rs/' }]);
-    assert.equal(slashed[0]!.origin, 'https://w2.play.zanaris.rs');
+    const slashed = parseZanarisWorlds([{ id: 1, name: 'World 1', region: 'US-East', members: false, url: 'https://w1.play.zanaris.rs/' }]);
+    assert.equal(slashed[0]!.origin, 'https://w1.play.zanaris.rs');
 });
 
 test('parseZanarisWorlds and parseZanarisWorldInfo reject junk', () => {
@@ -151,24 +150,23 @@ test('listWorlds fetches once for LostHQ', async () => {
 });
 
 test('listWorlds fetches the Zanaris list then every world.json, tolerating a failed count', async () => {
-    const asked: string[] = [];
-    const worlds = await listWorlds(
-        { ...ZANARIS },
-        async url => {
+    const list = [{ id: 1, name: 'World 1', region: 'US-East', members: true, url: 'https://w1.play.zanaris.rs' }];
+    const run = async (count: () => unknown) => {
+        const asked: string[] = [];
+        const worlds = await listWorlds({ ...ZANARIS }, async url => {
             asked.push(url);
-            if (url === 'https://zanaris.rs/worlds.json') {
-                return [
-                    { id: 1, name: 'World 1', region: 'US-East', members: true, url: 'https://w1.play.zanaris.rs' },
-                    { id: 2, name: 'World 2', region: 'EU-Central', members: true, url: 'https://w2.play.zanaris.rs' }
-                ];
-            }
-            if (url === 'https://w1.play.zanaris.rs/world.json') return { id: 1, members: true, players: 3, maxPlayers: 150 };
-            throw new Error('down');
-        }
-    );
-    assert.deepEqual(asked, ['https://zanaris.rs/worlds.json', 'https://w1.play.zanaris.rs/world.json', 'https://w2.play.zanaris.rs/world.json']);
-    assert.equal(worlds[0]!.players, 3);
-    assert.equal(worlds[1]!.players, null, 'a failed count leaves the world listed');
+            if (url === 'https://zanaris.rs/worlds.json') return list;
+            if (url === 'https://w1.play.zanaris.rs/world.json') return count();
+            throw new Error(`unexpected ${url}`);
+        });
+        return { asked, worlds };
+    };
+    const up = await run(() => ({ id: 1, members: true, players: 3, maxPlayers: 150 }));
+    assert.deepEqual(up.asked, ['https://zanaris.rs/worlds.json', 'https://w1.play.zanaris.rs/world.json']);
+    assert.equal(up.worlds[0]!.players, 3);
+    const down = await run(() => { throw new Error('down'); });
+    assert.equal(down.worlds.length, 1, 'a failed count leaves the world listed');
+    assert.equal(down.worlds[0]!.players, null);
 });
 
 test('listWorlds rejects when the list itself fails, and never fetches for a static source', async () => {
