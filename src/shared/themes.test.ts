@@ -45,7 +45,7 @@ test('every theme fills every token with a #rrggbb, ids are unique, and no built
     assert.equal(new Set(THEMES.map(theme => theme.id)).size, THEMES.length);
     assert.deepEqual(
         THEMES.map(theme => theme.id),
-        ['stone', 'zanaris', 'wilderness', 'alkharid', 'morytania', 'lumbridge']
+        ['stone', 'zanaris', 'wilderness', 'alkharid', 'morytania', 'lumbridge', 'draynormanor', 'baxtorian', 'whitewolf']
     );
 });
 
@@ -79,7 +79,7 @@ test('contrastRatio is the WCAG ratio', () => {
  * dim on stone is 3.97:1 and the purple nick on the log's well 2.96:1, both
  * under WCAG AA, so a general standard would fail the look the kit ships.
  */
-test('no built-in reads worse than 2004 stone: contrastWarnings finds nothing in any of them', () => {
+test('no built-in reads worse than 2004 stone, or glares past it: contrastWarnings finds nothing in any of them', () => {
     for (const theme of THEMES) assert.deepEqual(contrastWarnings(theme.colors), [], theme.id);
 });
 
@@ -91,9 +91,21 @@ test('contrastWarnings names each pair under its floor', () => {
     assert.ok(nicks.some(w => /^Chat names in #[0-9a-f]{6} on wells$/.test(w)));
 });
 
-test('a derived theme darkens with a darker place and never lightens with a lighter one', () => {
+test('contrastWarnings names each pair that glares past its ceiling', () => {
+    // White text on black panels: far past stone's 8.7:1 there.
+    const glare = contrastWarnings({ ...stone, cream: '#ffffff', stone: '#000000' });
+    assert.ok(glare.includes('Cream text glares on panels'));
+    assert.ok(!glare.includes('Cream text on panels'));
+    // The Wilderness as it was until 2026-12-30: the rock darkened the frame and the words kept their light.
+    const rock = { ...stone, ink: '#0b0b0b', stone: '#242424', tab: '#1a1a1a', well: '#1c1c1c', cream: '#e7e7e7' };
+    assert.ok(contrastWarnings(rock).includes('Cream text glares on panels'));
+});
+
+test("a place's light never reaches the frame: only its hue and saturation do", () => {
+    // Greys from near black to near white, all the same: hueless, and their light ignored.
+    assert.deepEqual(deriveTheme('#111111', '#f8902e'), deriveTheme('#eeeeee', '#f8902e'));
+    assert.deepEqual(deriveTheme('#505050', '#2e2e2e'), deriveTheme('#505050', '#dddddd'));
     const luminance = (hex: string): number => 1 / contrastRatio(hex, '#ffffff');
-    assert.ok(luminance(themeById('wilderness').colors.stone) < luminance(stone.stone));
     // Al Kharid's sand is far lighter than the client's stone; its frame is not.
     assert.ok(luminance(themeById('alkharid').colors.stone) < luminance(stone['stone-lit']));
 });
@@ -153,7 +165,7 @@ test('an override is read only off the servers block itself, never its prototype
     assert.equal(serverOverride(appearance(), '__proto__'), null);
 });
 
-test('isThemeId knows the six, and the customs it is given', () => {
+test('isThemeId knows the built-ins, and the customs it is given', () => {
     for (const theme of THEMES) assert.ok(isThemeId(theme.id));
     assert.equal(isThemeId('parchment'), false);
     assert.equal(isThemeId(7), false);

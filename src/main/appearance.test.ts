@@ -158,7 +158,7 @@ test('the Theme menu lists every built-in, ticks what the server wears, and offe
     const entries = themeMenu({ appearance: { theme: 'zanaris', servers: {}, custom: [] }, server: lostCity, listed: true, isMac: true, drafting: null });
     assert.deepEqual(
         items(entries).map(e => e.label),
-        ['2004 Stone', 'Zanaris', 'Wilderness', 'Al Kharid', 'Morytania', 'Lumbridge', 'Just for Lost City', 'Customise Zanaris…', 'All Themes…']
+        ['2004 Stone', 'Zanaris', 'Wilderness', 'Al Kharid', 'Morytania', 'Lumbridge', 'Draynor Manor', 'Baxtorian Falls', 'White Wolf Mountain', 'Just for Lost City', 'Customise Zanaris…', 'All Themes…']
     );
     assert.deepEqual(
         items(entries)

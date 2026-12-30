@@ -39,7 +39,16 @@ const REGIONS = {
     // Around "Canifis" (3491,3487) and "Mort Myre Swamp" (3439,3383).
     morytania: range([53, 55], [52, 54]),
     // The square "Lumbridge" (3239,3233) is in: the castle and the town.
-    lumbridge: [[50, 50]]
+    lumbridge: [[50, 50]],
+    // The square "Draynor Manor" (3108,3345) is in.
+    draynormanor: [[48, 52]],
+    // The square the falls are in, west of "Seers' Village" (2692,3489).
+    baxtorian: [[39, 54]],
+    // The two squares "White Wolf Mountain" (2849,3492) spans.
+    whitewolf: [
+        [44, 54],
+        [44, 55]
+    ]
 };
 
 /** Floors a player never sees: the client draws nothing for them. */
@@ -49,6 +58,21 @@ function range([x0, x1], [z0, z1]) {
     const squares = [];
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) squares.push([x, z]);
     return squares;
+}
+
+/**
+ * Every `.flo` under `scripts/`, as the content compiler reads them: some
+ * floors the map lays, `darkgrass` and `autumnal` among them, are defined
+ * outside `scripts/floors/`, and read from there alone they had no colour.
+ */
+function floFiles(dir) {
+    const found = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) found.push(...floFiles(path));
+        else if (entry.name.endsWith('.flo')) found.push(path);
+    }
+    return found.sort();
 }
 
 /** `flo.pack`: `id=name`, the ids the packed map uses. */
@@ -61,12 +85,12 @@ function readPack() {
     return names;
 }
 
-/** Both `.flo` files: each floor's colour, or the texture it is painted with. */
+/** Every `.flo` file: each floor's colour, or the texture it is painted with. */
 function readFloors() {
     const floors = new Map();
-    for (const file of ['underlay.flo', 'overlay.flo']) {
+    for (const file of floFiles(join(content, 'scripts'))) {
         let current = null;
-        for (const raw of readFileSync(join(content, 'scripts', 'floors', file), 'utf8').split('\n')) {
+        for (const raw of readFileSync(file, 'utf8').split('\n')) {
             const line = raw.trim();
             const section = /^\[(.+)\]$/.exec(line);
             if (section) {

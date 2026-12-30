@@ -155,7 +155,8 @@ function ColorRow({ token, label, value, onChange }: { token: ThemeToken; label:
  * server keeps its own theme, that server's, which the editor then says
  * (`savesTo`); Cancel puts every window back.
  * Every colour is the player's to set; the warnings say when a pair reads
- * worse than 2004 stone's, and saving is still their call. A picture is one
+ * worse than 2004 stone's, or glares well past it, and saving is still their
+ * call. A picture is one
  * of the kit's own, from the gallery, or a file chosen in a dialog of main's;
  * either way main stores it and answers its stored name.
  *
@@ -256,7 +257,7 @@ export default function ThemeEditor({
 
                 {warnings.length > 0 && (
                     <div role="status" className="px-2.5 pt-2 text-[12px] text-warn">
-                        <p>Hard to read:</p>
+                        <p>Hard on the eyes:</p>
                         <ul className="list-disc pl-5">
                             {warnings.map(w => (
                                 <li key={w}>{w}</li>
