@@ -12,7 +12,7 @@
  * back to the map rather than to taste. The samples are from the 274 content
  * pin (32019eb), read by `scripts/sample-floors.mjs`.
  *
- * Beside the six, a player can make their own: every colour theirs to set,
+ * Beside the built-ins, a player can make their own: every colour theirs to set,
  * and a picture that shows through the stone across the whole frame. Those
  * live in state.json and travel between people as theme files.
  *
@@ -196,10 +196,13 @@ const TEXT: readonly ThemeToken[] = ['cream', 'dim', 'faint'];
  * replacing the hue keeps the small differences between stone's own tokens,
  * so the rule applied to the reference gives stone back exactly.
  *
- * Lightness stays stone's, token by token, which keeps contrast close to
- * stone's by construction; `themes.test.ts` is what holds it. A place darker than the
- * reference darkens the frame by that much, and a lighter one never lightens
- * it, since the black glyph shadow needs a dark ground.
+ * Lightness stays stone's, token by token, whatever the place's: a place
+ * gives the frame its hue and its saturation, never its light. That keeps
+ * contrast at stone's by construction, both ways, and `themes.test.ts` holds
+ * it. A lighter place would wash the frame out under the black glyph shadow.
+ * A darker one once darkened the frame by that much, but the text kept its
+ * light, so the Wilderness's rock put near-white words on near-black at nearly
+ * half again stone's contrast, and that glared.
  *
  * Text turns with the ground but is never more tinted than stone's own, so a
  * grey place gets grey text. Signal tokens — gold, the links, the red button —
@@ -208,16 +211,15 @@ const TEXT: readonly ThemeToken[] = ['cream', 'dim', 'faint'];
 export function deriveTheme(ground: string, trim: string): ThemeColors {
     const g = toLch(ground);
     const t = toLch(trim);
-    const dark = Math.min(1, g.l / REFERENCE.l);
     const saturation = (from: Lch): number => Math.min(CHROMA_CAP, from.c / REFERENCE.c);
-    const turn = (token: ThemeToken, from: Lch, lightness: number, chroma: number): string => {
+    const turn = (token: ThemeToken, from: Lch, chroma: number): string => {
         const own = toLch(STONE[token]);
-        return fromLch({ l: own.l * lightness, c: own.c * chroma, h: own.h + from.h - REFERENCE.h });
+        return fromLch({ l: own.l, c: own.c * chroma, h: own.h + from.h - REFERENCE.h });
     };
     const colors: ThemeColors = { ...STONE };
-    for (const token of GROUND) colors[token] = turn(token, g, dark, saturation(g));
-    for (const token of TRIM) colors[token] = turn(token, t, dark, saturation(t));
-    for (const token of TEXT) colors[token] = turn(token, g, 1, Math.min(1, saturation(g)));
+    for (const token of GROUND) colors[token] = turn(token, g, saturation(g));
+    for (const token of TRIM) colors[token] = turn(token, t, saturation(t));
+    for (const token of TEXT) colors[token] = turn(token, g, Math.min(1, saturation(g)));
     return colors;
 }
 
@@ -244,12 +246,15 @@ export const THEMES: readonly Theme[] = [
      */
     { id: 'zanaris', name: 'Zanaris', colors: deriveTheme('#6d5b2b', '#6cac10'), background: null },
     /*
-     * m46–52 × m55–61, the band the wilderness covers. Ground `verydarkrock`
-     * #2e2e2e (54,977 tiles, 27%, lift 6.3), dark enough that the rule darkens
-     * the frame to 0.72 of stone; trim `lava`, whose texture averages #f8902e
-     * (6,117 tiles, lift 2.6).
+     * m46–52 × m55–61, the band the wilderness covers. Ground `mud4_skew`
+     * #663300 (2,460 tiles, 1.2%, lift 7.1), the scorched earth, top of the
+     * ranking; trim `lava`, whose texture averages #f8902e (6,117 tiles,
+     * lift 2.6). The ground was `verydarkrock` #2e2e2e (54,977 tiles, 27%,
+     * lift 6.3) until 2026-12-30, when it darkened the frame. With the rule
+     * keeping stone's light, the rock's grey would have given Lumbridge's
+     * frame, and the earth gives the place its colour instead.
      */
-    { id: 'wilderness', name: 'Wilderness', colors: deriveTheme('#2e2e2e', '#f8902e'), background: null },
+    { id: 'wilderness', name: 'Wilderness', colors: deriveTheme('#663300', '#f8902e'), background: null },
     /*
      * m51–52 × m48–50, around the "Al Kharid" label and short of Lumbridge's
      * square. Ground `desert2` #d0c074 (15,223 tiles, 62%, lift 16.7); trim
@@ -268,7 +273,26 @@ export const THEMES: readonly Theme[] = [
      * `woodenfloor`, whose planks average #58351a (182 tiles, lift 4.9) — the
      * castle's own floors.
      */
-    { id: 'lumbridge', name: 'Lumbridge', colors: deriveTheme('#505050', '#58351a'), background: null }
+    { id: 'lumbridge', name: 'Lumbridge', colors: deriveTheme('#505050', '#58351a'), background: null },
+    /*
+     * m48_52, the manor's square north of the village. Ground `redfloor`
+     * #993333 (83 tiles, 2.0%, lift 41.9), the carpet through its halls;
+     * trim `darkstone` #222222 (258 tiles, lift 27.0), its stone floors.
+     */
+    { id: 'draynormanor', name: 'Draynor Manor', colors: deriveTheme('#993333', '#222222'), background: null },
+    /*
+     * m39_54, around the falls Glarial's tomb and the Waterfall quest are
+     * under. Ground `waterfallblue` #3f6181 (364 tiles, 8.9%, lift 346.3),
+     * laid nowhere else on the map; trim `mudfloor` #3d2b0b (751 tiles,
+     * lift 16.5), the river banks.
+     */
+    { id: 'baxtorian', name: 'Baxtorian Falls', colors: deriveTheme('#3f6181', '#3d2b0b'), background: null },
+    /*
+     * m44_54 and m44_55, the "White Wolf Mountain" label's squares. Ground
+     * `darkgrass` #38562f (783 tiles, 9.6%, lift 80.7), its pine slopes;
+     * trim `mountain_overlay` #5c5444 (160 tiles, lift 59.5), its rock.
+     */
+    { id: 'whitewolf', name: 'White Wolf Mountain', colors: deriveTheme('#38562f', '#5c5444'), background: null }
 ];
 
 // ── resolution ────────────────────────────────────────────────────────────
@@ -438,11 +462,15 @@ const GROUNDS: readonly [ThemeToken, string][] = [
 ];
 /** A pair may read down to this share of 2004 stone's own ratio. */
 const FLOOR = 0.9;
+/** And up to this many times it: past it, light words on a dark ground glare, as the first Wilderness did. */
+const CEILING = 1 / FLOOR;
 
 /**
  * Every pair that reads worse than 2004 stone's own, by name: each text
  * token on each surface it sits on, and each chat name colour on the wells
- * the log sits in, held to 90% of stone's ratio for that pair. Stone's own
+ * the log sits in, held to 90% of stone's ratio for that pair. A text token
+ * is held the other way too, to 1/0.9 of stone's ratio, since far more
+ * contrast than stone's is its own strain: near-white words on near-black. Stone's own
  * ratios are the floors, not a general standard: some of them — dim on
  * panels at 3.97:1, the purple chat name at 2.96:1 — are under WCAG AA, so a
  * general standard would fail the look the kit has always shipped.
@@ -457,6 +485,7 @@ export function contrastWarnings(colors: ThemeColors): string[] {
             const ratio = contrastRatio(colors[text], colors[ground]);
             const stoneRatio = contrastRatio(STONE[text], STONE[ground]);
             if (ratio < FLOOR * stoneRatio) warnings.push(`${words} on ${where}`);
+            else if (ratio > CEILING * stoneRatio) warnings.push(`${words} glares on ${where}`);
         }
     }
     for (const nick of NICK_COLOURS) {

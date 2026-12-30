@@ -511,9 +511,10 @@ thresholds painted the whole column orange and said nothing. Green marks a
 world worth switching to, orange one that is genuinely far, and everything
 between is left as a plain number.
 
-**Themes.** The frame can wear one of six: 2004 stone, which is the look
-described here, and five places in the 2004 world — Zanaris, the Wilderness,
-Al Kharid, Morytania and Lumbridge. Theme, in every window's tab bar between
+**Themes.** The frame can wear one of nine: 2004 stone, which is the look
+described here, and eight places in the 2004 world — Zanaris, the Wilderness,
+Al Kharid, Morytania, Lumbridge, Draynor Manor, Baxtorian Falls and White Wolf
+Mountain. Theme, in every window's tab bar between
 Setups and Add pane, lists them — on macOS each beside a swatch of its stone —
 with the one the window's server is set to wear ticked. A pick sets the app's theme, which Settings and
 every server wear. Just for, in the same menu, gives the window's server a
@@ -548,11 +549,11 @@ place by how much more of it they cover than of the whole map — by plain count
 almost everywhere is grass — and the theme takes a ground colour and a trim
 colour from the top of that list. One rule, in `src/shared/themes.ts`, turns
 the pair into every colour the frame uses: each takes the place's hue and
-keeps the stone's own lightness — or goes darker where the place is darker
-than the stone, as the Wilderness's rock is, and never lighter — so the
-text's contrast behaves as it does on the stone. Zanaris in 274 is brown floors and bright
+keeps the stone's own lightness, never darker or lighter, so the text reads
+as it does on the stone. A darker place once made a darker frame, but the
+words kept their light and glared on it. Zanaris in 274 is brown floors and bright
 grass in black void, not the blue of later years. A test holds every theme to
-the stone's own contrast, pair by pair.
+the stone's own contrast, pair by pair, neither lower nor much higher.
 
 **Your own themes.** Customise, under any theme's card in Settings > Appearance,
 opens an editor on a copy of it, and Customise in a window's Theme menu opens
