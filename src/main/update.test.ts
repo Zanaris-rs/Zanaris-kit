@@ -18,6 +18,8 @@ import {
     readReady,
     readRelease,
     updateButton,
+    updateCheckDue,
+    UPDATE_RECHECK_MS,
     updateQuestion,
     type InstallFacts,
     type Release
@@ -254,4 +256,15 @@ helper('the Mac helper puts the old app back when the new one cannot go in, and 
     assert.equal(readFileSync(join(run.app, 'version'), 'utf8'), 'old');
     assert.equal(existsSync(run.aside), false);
     assert.match(readFileSync(run.result, 'utf8'), /old one was put back/);
+});
+
+test('a focus or a wake asks again only once the last check is half an hour old', () => {
+    const t = 1_000_000_000;
+    assert.equal(updateCheckDue(null, t), true, 'never asked');
+    assert.equal(updateCheckDue(t, t + 1000), false, 'just asked');
+    assert.equal(updateCheckDue(t, t + UPDATE_RECHECK_MS - 1), false);
+    assert.equal(updateCheckDue(t, t + UPDATE_RECHECK_MS), true);
+    assert.equal(updateCheckDue(t, t + 7 * 60 * 60 * 1000), true, 'a kit left open past a release');
+    assert.equal(updateCheckDue(t, t - 60_000), true, 'a clock set back');
+    assert.equal(updateCheckDue(t, t + 5000, 1000), true, 'the gap can be given');
 });
