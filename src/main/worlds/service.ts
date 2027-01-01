@@ -4,7 +4,10 @@ import { listWorlds, worldEndpoint, worldUrl } from './sources.ts';
 /** Everything the service needs from the outside, so it runs under node --test with fakes. */
 export interface WorldsIo {
     fetchJson(url: string): Promise<unknown>;
+    /** TCP connect time to a world's host. */
     probe(host: string, port: number, timeoutMs: number): Promise<number | null>;
+    /** Round trip to a Zanaris world's own `world.json`; see `pingOrigin`. */
+    ping(origin: string, timeoutMs: number): Promise<number | null>;
     now(): number;
 }
 
@@ -127,27 +130,48 @@ export class WorldsService {
         return this.inFlight;
     }
 
-    /** Measures every distinct host once and lands the figures on the rows. A pass already running is shared. */
+    /**
+     * How a world is measured, and the key that lets worlds sharing a target
+     * share one measurement. A Zanaris world is pinged at its own origin,
+     * because all of them share a proxy a connect would stop at; any other
+     * world is a TCP connect to its game page's host, the only thing every
+     * server has. Null when the world has no address to measure.
+     */
+    private target(row: WorldRow, detail: Detail): { key: string; measure: () => Promise<number | null> } | null {
+        if (this.def.source.kind === 'zanaris' && row.origin !== null) {
+            const origin = row.origin;
+            return { key: `ping ${origin}`, measure: () => this.io.ping(origin, this.probeTimeoutMs) };
+        }
+        let url: string;
+        try {
+            url = worldUrl(this.def, row, detail);
+        } catch {
+            return null;
+        }
+        const { host, port } = worldEndpoint(url);
+        return { key: `tcp ${host}:${port}`, measure: () => this.io.probe(host, port, this.probeTimeoutMs) };
+    }
+
+    /** Measures one listed world, the way `probeAll` would; null when it is not listed or did not answer. */
+    async latencyOf(id: number, detail: Detail): Promise<number | null> {
+        const row = this.rows.find(r => r.id === id);
+        const target = row ? this.target(row, detail) : null;
+        return target ? target.measure() : null;
+    }
+
+    /** Measures every distinct target once and lands the figures on the rows. A pass already running is shared. */
     probeAll(detail: Detail): Promise<void> {
         if (this.probing) return this.probing;
         this.probing = (async () => {
-            const targets = new Map<string, { host: string; port: number; ids: number[] }>();
+            const targets = new Map<string, { measure: () => Promise<number | null>; ids: number[] }>();
             for (const row of this.rows) {
-                let url: string;
-                try {
-                    url = worldUrl(this.def, row, detail);
-                } catch {
-                    continue;
-                }
-                const { host, port } = worldEndpoint(url);
-                const key = `${host}:${port}`;
-                const target = targets.get(key) ?? { host, port, ids: [] };
+                const found = this.target(row, detail);
+                if (!found) continue;
+                const target = targets.get(found.key) ?? { measure: found.measure, ids: [] };
                 target.ids.push(row.id);
-                targets.set(key, target);
+                targets.set(found.key, target);
             }
-            const results = await Promise.allSettled(
-                [...targets.values()].map(async target => ({ target, ms: await this.io.probe(target.host, target.port, this.probeTimeoutMs) }))
-            );
+            const results = await Promise.allSettled([...targets.values()].map(async target => ({ target, ms: await target.measure() })));
             const byId = new Map<number, number | null>();
             for (const result of results) {
                 if (result.status !== 'fulfilled') continue;

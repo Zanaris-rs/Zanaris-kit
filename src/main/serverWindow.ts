@@ -2113,8 +2113,15 @@ export function createServerWindow(spec: WindowSpec, onClosed: () => void, deps:
         if (!worldSwitch || probingCurrent || win.isDestroyed()) return;
         probingCurrent = true;
         try {
-            const { host, port } = worldEndpoint(expected);
-            currentLatency = await deps.probe(host, port, PROBE_TIMEOUT_MS);
+            // Measured as the Worlds list measures it, so the two agree; a
+            // world the list does not know is timed by a connect to its host.
+            const world = worldSwitch.world;
+            if (deps.worlds?.view().worlds.some(w => w.id === world)) {
+                currentLatency = await deps.worlds.latencyOf(world, worldSwitch.detail);
+            } else {
+                const { host, port } = worldEndpoint(expected);
+                currentLatency = await deps.probe(host, port, PROBE_TIMEOUT_MS);
+            }
         } catch {
             currentLatency = null;
         } finally {

@@ -50,6 +50,7 @@ import { HiscoresService } from './hiscores/service';
 import { ChatService, offlineChat, tlsConnect, type SettingsChange } from './chat/service';
 import { scriptedChat, type ScriptedRoom } from './chat/scripted';
 import { canSeal, open as openSecret, seal } from './chat/secret';
+import { pingOrigin } from './worlds/ping';
 import { probeLatency } from './worlds/probe';
 import { switchWarning, type SwitchIntent } from './worlds/warning';
 import { migrationPlan } from './migrate';
@@ -519,11 +520,20 @@ async function fetchStatus(url: string): Promise<{ status: number; json: unknown
     return { status: response.status, json };
 }
 
+/**
+ * A Zanaris world's round trip, through Chromium's network stack like
+ * `fetchJson`, so it keeps the connection the game would use and goes through
+ * the same proxy settings.
+ */
+function pingWorld(origin: string, timeoutMs: number): Promise<number | null> {
+    return pingOrigin(origin, timeoutMs, { fetch: (url, init) => net.fetch(url, init), now: () => performance.now() });
+}
+
 function worldsServiceFor(server: ServerDef): WorldsService | null {
     if (!server.worlds) return null;
     let service = worldsServices.get(server.id);
     if (!service) {
-        service = new WorldsService(server.worlds, { fetchJson, probe: probeLatency, now: Date.now });
+        service = new WorldsService(server.worlds, { fetchJson, probe: probeLatency, ping: pingWorld, now: Date.now });
         worldsServices.set(server.id, service);
     }
     return service;
