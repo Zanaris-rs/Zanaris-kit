@@ -52,18 +52,22 @@ export function isRemovable(id: string): boolean {
  * twice yields it once, and the windows open in catalog order however the file
  * happened to store them.
  *
- * An empty answer falls back to the first entry, which is exactly what a launch
- * has always done (`index.ts`'s `actions.newWindow`). That is what makes it
- * impossible to launch into no windows at all — whether the list was never set
- * or every server in it has since been removed.
+ * An empty answer falls back to Zanaris, which a launch opens as the Zanaris
+ * window (README, The Zanaris window), or to the first entry when Zanaris has
+ * been removed. That is what makes it impossible to launch into no windows at
+ * all — whether the list was never set or every server in it has since been
+ * removed.
  */
 export function startupServers(stored: readonly string[], catalog: readonly ServerDef[]): ServerDef[] {
     const wanted = new Set(stored);
     const chosen = catalog.filter(server => wanted.has(server.id));
     if (chosen.length > 0) return chosen;
-    const first = catalog[0];
-    return first ? [first] : [];
+    const fallback = catalog.find(server => server.id === ZANARIS_ID) ?? catalog[0];
+    return fallback ? [fallback] : [];
 }
+
+/** The catalog entry a launch shows as the Zanaris window rather than as a game window of its own. */
+export const ZANARIS_ID = 'zanaris';
 
 /**
  * The ids to store after a startup box in Settings changes.

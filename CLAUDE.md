@@ -189,11 +189,13 @@ belongs at the one place that decides, not inside the primitive.
 
 ## The pages with the preload
 
-Two pages carry the preload: each window's shell and Settings. Main answers
-the preload's calls by `event.sender`, so whatever page ends up in one of
-those views is answered as its window, with every call the bridge has.
+Three pages carry a preload. The Zanaris window's is its own
+(`src/preload/app.ts`, below); the other two are each game window's shell and
+Settings, which share `src/preload/index.ts`. Main answers
+that preload's calls by `event.sender`, so whatever page ends up in one of
+those two views is answered as its window, with every call the bridge has.
 
-Both are loaded by `loadShell` (`src/main/renderer.ts`), and that is also
+Those two are loaded by `loadShell` (`src/main/renderer.ts`), and that is also
 what holds them there. It refuses every navigation they start except a
 reload of the page itself (`decideShellNavigation`, in `guard.ts`, pure and
 tested), and no window opens from either. The reload is let through because
@@ -208,6 +210,34 @@ one. A dropped link was the suspected way in, but Electron's
 nothing. The way in that did reproduce was a middle click on a link: chat's
 links are strangers', a middle click never reaches their `onClick`, and
 Electron opened the link as a bare window with none of the kit's guards.
+
+## The Zanaris window
+
+The Zanaris window is zanaris.rs/play, the live page, not a copy of it: the
+kit and the site show one app. Don't port the app's look or tools into the
+renderer; change the Website, and the kit has it. What belongs here is only
+what a browser cannot do (README, The Zanaris window).
+
+Its page is a stranger's as far as Electron is concerned, served from the web,
+so its bridge is narrow and checked twice. The preload asks main before it
+exposes anything (`APP_IPC.hello`), and main answers every call only for the
+window's own top frame on the app's origin (`appRules.isAppCall`): the
+offline page gets no bridge, and neither would a frame. The top frame may
+browse its own site and nothing else (`appRules.decideAppNavigation`).
+`ZANARIS_APP_URL` is honoured only on loopback and zanaris.rs (`appUrl`), so
+the environment cannot hand the bridge to another site.
+
+Your home server is held by the window as any Home server window holds it,
+through `HomeServerService.acquire` and `release`: once while the app asks for
+it, released when the app stops asking and when the window closes. The world
+is shared, so the app may see it running on a Home server window's hold, and
+it stops when the last hold goes. The app's copy of the bridge's types is the
+Website's `lib/play/kit.ts`; change the two together.
+
+Electron keeps a window open, asking nothing, when its page's `beforeunload`
+says stay, and the app says so while the game runs; so `will-prevent-unload`
+asks (`LEAVE_QUESTION`), and Close lets the page go. Without it, closing the
+window or quitting the kit while the game ran would do nothing.
 
 ## Where logic is allowed to live
 

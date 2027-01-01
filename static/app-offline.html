@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Zanaris — can't reach zanaris.rs</title>
+<link rel="stylesheet" href="./page.css" />
+<div class="slab">
+    <h1>Can't reach zanaris.rs</h1>
+    <p>The Zanaris window is the site's own app, and nothing answered at</p>
+    <code id="url"></code>
+    <p class="reason" id="reason"></p>
+    <button type="button" id="retry">Try again</button>
+    <p class="hint">Trying again on its own<span class="dots"></span></p>
+    <p>Your home server runs on this computer and needs no connection once its build is downloaded.</p>
+    <button type="button" id="home">Open Home server</button>
+</div>
+<script>
+    const q = new URLSearchParams(location.search);
+    const url = q.get('url') || '';
+    document.getElementById('url').textContent = url;
+    if (q.get('reason')) document.getElementById('reason').textContent = q.get('reason');
+
+    // Open Home server's ?home=1 is a request to the kit (`appRules.decideAppNavigation`), never a page of its own.
+    const go = () => location.replace(url);
+    document.getElementById('retry').addEventListener('click', go);
+    document.getElementById('home').addEventListener('click', () => { location.search = '?home=1'; });
+
+    // Probe rather than reload: a failed navigation would land back here with a
+    // flash. An opaque no-cors response is enough to know something is listening.
+    setInterval(async () => {
+        try {
+            await fetch(url, { mode: 'no-cors', cache: 'no-store' });
+            go();
+        } catch {
+            /* still down */
+        }
+    }, 5000);
+</script>

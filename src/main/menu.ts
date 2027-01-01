@@ -14,6 +14,12 @@ export interface MenuActions {
     reloadServers(): void;
     /** Opens the Settings window, or brings the open one forward. */
     openSettings(): void;
+    /** Opens the Zanaris window — zanaris.rs's own app — or brings the open one forward. */
+    openZanaris(): void;
+    /** Reloads the Zanaris window when it is in front. Its page asks first while the game runs. */
+    reloadZanaris(): void;
+    /** Zooms the Zanaris window when it is in front: +1, −1, or 0 for actual size. */
+    zoomZanaris(step: -1 | 0 | 1): void;
     splitPane(axis: 'x' | 'y'): void;
     closePane(): void;
     evenOut(): void;
@@ -108,6 +114,7 @@ export function installMenu(
         {
             label: 'File',
             submenu: [
+                { label: 'Zanaris', click: () => actions.openZanaris() },
                 { label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => actions.newWindow() },
                 { label: 'New Window For', submenu: serverItems() },
                 { type: 'separator' },
@@ -188,6 +195,13 @@ export function installMenu(
                     ]
                 },
                 { type: 'separator' },
+                // The Zanaris window is a web page, and gets a browser's keys for one. They act on it alone:
+                // a game window's shell is not a page anyone should reload or zoom.
+                { label: 'Reload Zanaris', accelerator: 'CmdOrCtrl+R', click: () => actions.reloadZanaris() },
+                { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => actions.zoomZanaris(0) },
+                { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => actions.zoomZanaris(1) },
+                { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => actions.zoomZanaris(-1) },
+                { type: 'separator' },
                 { role: 'togglefullscreen' },
                 // Development only. In a release it opens a console on the
                 // pages that carry the preload, and "paste this into the
@@ -216,5 +230,5 @@ export function installMenu(
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 
     // With no windows open on macOS the dock is the other way in.
-    if (isMac) app.dock?.setMenu(Menu.buildFromTemplate([{ label: 'New Window For', submenu: serverItems() }]));
+    if (isMac) app.dock?.setMenu(Menu.buildFromTemplate([{ label: 'Zanaris', click: () => actions.openZanaris() }, { label: 'New Window For', submenu: serverItems() }]));
 }

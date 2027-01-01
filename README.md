@@ -57,6 +57,44 @@ Zanaris Kit on macOS, Help > About Zanaris Kit on Windows, Help > About on
 Linux. A release has no Developer Tools; a build run from source does, in the
 View menu.
 
+## The Zanaris window
+
+A launch opens the **Zanaris window** first: zanaris.rs's own app, `/play`,
+the same page a browser shows at zanaris.rs, loaded live. The kit does not
+keep a copy of the app's look or its tools; it shows the site's, so the two
+are identical and stay so, a change to the site reaching the kit the moment
+it deploys. File > Zanaris, the dock menu, and New Window with no game
+window in front open it, or bring the open one forward; there is one, since
+it holds the game. Where it was left is kept in `zanaris-window.json` in the
+profile.
+
+The kit adds only what a browser cannot give the app, through a bridge the
+page finds as `window.zanarisKit` and only on the app
+(`src/preload/app.ts`, rules in `src/main/appRules.ts`):
+
+- **Your home server is a world.** The app's Worlds lists Home server, on
+  this computer, beside the site's worlds; switching to it starts the world
+  the kit runs (see Home server below) and frames its client as any world's,
+  and switching away or closing the game lets it stop. A missing build is
+  downloaded from the game's pane; its characters, commands and builds are
+  the kit's own Home server window, which the Zanaris menu opens.
+- **Links off the app open in the system browser**, as the answer to a press.
+- **Closing asks while the game runs**, in the kit's own words, where a
+  browser would ask in its own.
+- **Reload (Cmd/Ctrl+R) and zoom** act on it alone, as a browser's keys do.
+- **Offline**, it shows the kit's own page, which tries again on its own and
+  opens Home server, which needs no connection.
+
+A development run opens a local copy of the site with
+`ZANARIS_APP_URL=http://localhost:3000/play`; only loopback and zanaris.rs
+are honoured.
+
+The kit's own game windows, below, are still there for every other server in
+the catalog, and for Zanaris's client on its own. A launch opens what is
+ticked in Settings' Servers, where Zanaris is ticked to start with; Zanaris's
+tick is the Zanaris window, and any other server ticked opens its game window
+beside it.
+
 ## What it does
 
 There are game windows, and one Settings window for the app; new game windows
@@ -77,7 +115,8 @@ another. It has two sections, Servers and Appearance, which holds the themes
 (see How it looks). Its Servers section lists every server with how many of its windows
 are open, an Open button that starts another, and a checkbox for whether a
 launch opens it: tick two servers and relaunching opens both. A launch always
-opens one, the catalog's first entry — Lost City — when nothing else is
+opens one — Zanaris, which a launch shows as the Zanaris window, or the
+catalog's first entry once Zanaris is removed — when nothing else is
 chosen, so that one starts ticked, and the last box ticked cannot be unticked
 until another is. The same section adds a server through a short form and
 removes one, after asking, since the address and notes typed into it go with
