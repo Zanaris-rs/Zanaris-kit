@@ -734,6 +734,7 @@ file — shown in the kit's own pages, or one of the kit's own. Keep these true:
 | `npm run pin:engine -- <id>` | write a published build's size and digest into its recipe |
 | `npm run make:pictures [-- <content-dir>]` | make the kit's own pictures into `static/pictures/` from the content checkout, under Electron for `nativeImage` |
 | `npm run dist` | electron-builder output |
+| `npm run mirror:r2 -- <tag> [--dry-run]` | copy a published release to R2 (`RELEASE.md`, Mirror to R2) |
 
 **The capture hazard.** `npm run capture` makes real network requests, and
 `capturePage` hands back the last frame a view composited. A shell that is not
