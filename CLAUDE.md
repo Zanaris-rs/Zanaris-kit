@@ -566,6 +566,15 @@ an unauthenticated service that reads and writes saves on the host's network.
 The kit updates itself from this repository's latest release; the design is
 `docs/superpowers/specs/2026-09-28-self-update-design.md`. Keep these true:
 
+- **It asks when it is opened again, not only on a timer.** A Mac kit is
+  seldom quit, and opening it again only brings the running copy forward,
+  so a window coming to the front, a dock click and a wake each ask if the
+  last ask was half an hour ago (`updateCheckDue`). Up to 0.9.5 it asked only at
+  launch and every six hours, and a kit left running was opened after a release to
+  find no button.
+- **The Zanaris window has no tab bar, so the app draws the button.** The
+  bridge's `update` hands it the same `UpdateButton` the tab bar shows, and
+  its press opens the same dialog on the Zanaris window.
 - **It never restarts on its own.** A download waits for the player's
   Download, and an install happens only in main's `quit` event — after the
   share and the world have stopped and every window has closed. Restart to

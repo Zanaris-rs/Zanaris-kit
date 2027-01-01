@@ -7,7 +7,8 @@ import type { HomeServerStatus, HomeServerView } from './homeserver.ts';
  * window loads the live page, so a change to the site is a change to the kit
  * the moment it deploys. The kit adds only what a browser cannot do, through
  * a narrow bridge the page finds as `window.zanarisKit` (`src/preload/app.ts`):
- * its own version, and your home server as a world beside the site's. Links
+ * its own version, your home server as a world beside the site's, and its
+ * own update. Links
  * off the app go to the system browser, and the window asks before a close
  * would log the game out.
  *
@@ -30,8 +31,25 @@ export const APP_IPC = {
     /** Push: your home server changed. */
     homeWorldChanged: 'zanaris-app:home-world-changed',
     /** Opens the kit's own window for your home server: its characters, commands, builds and sharing. */
-    openHomeServer: 'zanaris-app:open-home-server'
+    openHomeServer: 'zanaris-app:open-home-server',
+    updateGet: 'zanaris-app:update-get',
+    /** The kit's update dialog, as the game windows' tab-bar button opens it. */
+    updatePress: 'zanaris-app:update-press',
+    /** Push: what the update button says changed, or it went away. */
+    updateChanged: 'zanaris-app:update-changed'
 } as const;
+
+/**
+ * The kit's own update, as the button the game windows show in their tab bar:
+ * "Update 0.9.6", "Updating 40%", "Restart to Update", "Update failed". Null
+ * while there is nothing to say. The Zanaris window has no tab bar, so the
+ * app draws the button and the kit's dialog does the rest.
+ */
+export interface KitUpdate {
+    label: string;
+    /** Its tooltip, absent where the label says it all. */
+    title?: string;
+}
 
 /** What the preload learns when its page is the app. */
 export interface KitHello {
@@ -73,6 +91,11 @@ export interface ZanarisKitBridge {
         onChange(cb: (world: KitHomeWorld) => void): () => void;
     };
     openHomeServer(): Promise<void>;
+    update: {
+        get(): Promise<KitUpdate | null>;
+        press(): Promise<void>;
+        onChange(cb: (update: KitUpdate | null) => void): () => void;
+    };
 }
 
 /** The origin of a world's game URL, which is how the app names a world; null for none. */

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { APP_IPC, type KitHello, type KitHomeWorld, type ZanarisKitBridge } from '../shared/app';
+import { APP_IPC, type KitHello, type KitHomeWorld, type KitUpdate, type ZanarisKitBridge } from '../shared/app';
 
 /**
  * The Zanaris window's bridge: what the app (zanaris.rs/play) can ask of the
@@ -30,7 +30,18 @@ if (hello) {
                 };
             }
         },
-        openHomeServer: () => ipcRenderer.invoke(APP_IPC.openHomeServer)
+        openHomeServer: () => ipcRenderer.invoke(APP_IPC.openHomeServer),
+        update: {
+            get: () => ipcRenderer.invoke(APP_IPC.updateGet),
+            press: () => ipcRenderer.invoke(APP_IPC.updatePress),
+            onChange: cb => {
+                const handler = (_event: unknown, update: KitUpdate | null): void => cb(update);
+                ipcRenderer.on(APP_IPC.updateChanged, handler);
+                return () => {
+                    ipcRenderer.off(APP_IPC.updateChanged, handler);
+                };
+            }
+        }
     };
     contextBridge.exposeInMainWorld('zanarisKit', bridge);
 }

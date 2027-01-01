@@ -79,7 +79,10 @@ kit does not read; they do no harm.
 Open the draft, write the notes, and publish it as a full release, not a
 prerelease: the kit's update check reads `releases/latest`, which skips
 prereleases. From that moment every older installed kit shows an update
-button in its tab bar within six hours, or at its next launch.
+button in its tab bar within six hours, or at its next launch. From 0.9.6 it
+also looks when it is brought to the front or wakes, if it last looked half
+an hour ago, and the Zanaris window shows the button in its top bar; 0.9.5
+and older wait for the six-hourly check, which a Mac that sleeps pushes back.
 
 ## 5. Update from the previous release
 

@@ -36,10 +36,12 @@ once before running something it cannot attribute:
   `--no-sandbox`, or allow them with
   `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
 
-The kit updates itself. It looks for a newer release as it starts and every
-six hours after, and Check for Updates… (in the Zanaris Kit menu on macOS,
-Help elsewhere) looks straight away. A newer one puts a button in the tab
-bar, which downloads it when you say so; it installs the next time you quit,
+The kit updates itself. It looks for a newer release as it starts, every
+six hours after, and when you bring it back to the front or wake the
+computer if it last looked half an hour ago, and Check for Updates… (in the
+Zanaris Kit menu on macOS, Help elsewhere) looks straight away. A newer one
+puts a button in the tab bar, or in the Zanaris window's top bar beside
+Theme, which downloads it when you say so; it installs the next time you quit,
 or at once from Restart to Update. It never restarts on its own. A copy that
 can't replace itself — run from the disk image, or from a folder it can't
 write to — says so and offers the release page instead. Set
@@ -81,6 +83,9 @@ page finds as `window.zanarisKit` and only on the app
 - **Links off the app open in the system browser**, as the answer to a press.
 - **Closing asks while the game runs**, in the kit's own words, where a
   browser would ask in its own.
+- **The kit's own update** shows as a button in the app's top bar, beside
+  Theme, where a game window has it in its tab bar, and opens the same
+  dialog.
 - **Reload (Cmd/Ctrl+R) and zoom** act on it alone, as a browser's keys do.
 - **Offline**, it shows the kit's own page, which tries again on its own and
   opens Home server, which needs no connection.
@@ -1129,7 +1134,7 @@ One capture run with every catalog server open at once:
 | Lost City (2), a setup saved and opened into a new tab (as a layout before 2026-09-26; as a setup, a run of 2026-09-26) | not reloaded — one load of the window in the log | tabs "Empty" and "Game": the file saved "game over chat", the new tab opened it at 765x809, the size it was saved at, so the window did not resize, and the game moved into it, leaving the first tab's game pane empty. `state.json` holds no setups. That run's shell shot of this step was not written: the window did not paint |
 | Lost City, Setups > Game, Chat and Tools, then its tools column closed pane by pane (2026-09-26) | kept at 408x809 through both — 408 wide because the seam drag earlier in the run left it there | the window went from 1482 to 732 wide: the game over chat, and a 320px column of Worlds, Hiscores and Timers beside it. The window could not grow the full height on that display, so chat gave up the difference and the game none. Closing the column's three panes took the window to 408, the game over chat alone |
 
-1510 tests cover the pure modules: layout, catalog (validation, defaults, file
+1511 tests cover the pure modules: layout, catalog (validation, defaults, file
 recovery, a version 1, 2 or 3 file each migrating into version 4, and a
 built-in's hiscores block re-adopted from the defaults), slots, tabs, the
 window registry, the world sources against the real API payloads (including a

@@ -56,7 +56,7 @@ import { switchWarning, type SwitchIntent } from './worlds/warning';
 import { migrationPlan } from './migrate';
 import { LIVE_PROFILE, profileFor } from './profile';
 import { ShotLedger } from './shotLedger';
-import { updateQuestion, type UpdateAction } from './update';
+import { UPDATE_CHECK_MS, updateCheckDue, updateQuestion, type UpdateAction } from './update';
 import { UpdateService } from './updater/service';
 import { updateIo } from './updater/electron';
 import { HomeServerService } from './homeserver/service';
@@ -326,8 +326,10 @@ let chat: ChatService | null = null;
 const updates = new UpdateService(updateIo(log));
 /** Restart to Update: the quit it starts opens the new version afterwards. */
 let restartForUpdate = false;
-/** How often a running kit asks again: a player may leave it open for days. */
-const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+/** When the kit last asked GitHub on its own, for `updateCheckDue`; null until the automatic checks start. */
+let lastUpdateCheck: number | null = null;
+/** Whether the automatic checks run at all: not in a capture, nor with ZANARIS_NO_UPDATE_CHECK. */
+let autoUpdateChecks = false;
 
 /** The one world this computer runs; built at ready, when the paths and the catalog exist. */
 let homeServer: HomeServerService | null = null;
@@ -386,14 +388,26 @@ function syncMenuWindowItems(): void {
 }
 
 /**
- * The automatic checks: once as the app starts and every six hours after.
+ * The automatic checks: once as the app starts and every six hours after,
+ * and when a window comes to the front, the kit is opened again or the
+ * machine wakes, if the last was half an hour ago (`updateCheckDue`).
  * Every failure is logged and otherwise ignored. Not in a capture, and not
  * with ZANARIS_NO_UPDATE_CHECK, which leaves Check for Updates… working.
  */
 function startUpdateChecks(): void {
     if (CAPTURE_DIR || process.env.ZANARIS_NO_UPDATE_CHECK) return;
+    autoUpdateChecks = true;
+    autoCheckForUpdates(true);
+    setInterval(() => autoCheckForUpdates(true), UPDATE_CHECK_MS);
+}
+
+/** One automatic check; `timed` for the launch's and the six-hourly ones, which ask whatever the last did. */
+function autoCheckForUpdates(timed = false): void {
+    if (!autoUpdateChecks) return;
+    const now = Date.now();
+    if (!timed && !updateCheckDue(lastUpdateCheck, now)) return;
+    lastUpdateCheck = now;
     void updates.check();
-    setInterval(() => void updates.check(), UPDATE_CHECK_MS);
 }
 
 /** The update's dialog, on `win` as a sheet when there is one, and what its answer does. */
@@ -1067,6 +1081,12 @@ function releaseZanarisWorld(): void {
     homeServer?.release();
 }
 
+/** The update button the app draws, where a game window's tab bar would. */
+function pushZanarisUpdate(): void {
+    if (!zanaris || zanaris.contents.isDestroyed()) return;
+    zanaris.contents.send(APP_IPC.updateChanged, updates.button());
+}
+
 function pushZanarisWorld(): void {
     if (!zanaris || zanaris.contents.isDestroyed() || !homeServer) return;
     zanaris.contents.send(APP_IPC.homeWorldChanged, kitHomeWorld(homeServer.view(), zanarisWantsWorld));
@@ -1148,6 +1168,10 @@ ipcMain.handle(APP_IPC.homeWorldDownload, async event => {
 });
 ipcMain.handle(APP_IPC.openHomeServer, event => {
     if (fromZanaris(event)) openHomeServer();
+});
+ipcMain.handle(APP_IPC.updateGet, event => (fromZanaris(event) ? updates.button() : null));
+ipcMain.handle(APP_IPC.updatePress, async event => {
+    if (fromZanaris(event) && zanaris) await askAboutUpdate(zanaris.window);
 });
 
 const actions: MenuActions = {
@@ -3894,6 +3918,7 @@ app.whenReady().then(async () => {
     updates.start();
     updates.subscribe(() => {
         for (const sw of serverWindows.values()) sw.pushState();
+        pushZanarisUpdate();
     });
     // Before loadCatalog: it builds the menu, which draws the switch-warning preference.
     appState.load();
@@ -3942,6 +3967,8 @@ app.whenReady().then(async () => {
         for (const sw of serverWindows.values()) sw.settleTimers();
         // Chat's silence count stood still too, and a sleep is how its socket dies without closing.
         chat?.wake();
+        // The six-hourly check's timer stood still as well.
+        autoCheckForUpdates();
     });
     // The reference pages' shared session. They are somebody else's pages shown
     // inside the kit, so they get the web and nothing else: no file the user
@@ -4086,6 +4113,8 @@ app.on('activate', () => {
     // a dock click with only Settings on screen must surface it, not open a
     // game window underneath it.
     if (BrowserWindow.getAllWindows().length === 0) openZanaris();
+    // A dock click on a window already in front brings no focus event.
+    autoCheckForUpdates();
 });
 
 /**
@@ -4110,6 +4139,8 @@ app.on('second-instance', () => {
 });
 
 app.on('browser-window-focus', () => {
+    // Opening the kit again mostly brings a window forward, so this is when a release out since the last check is found.
+    autoCheckForUpdates();
     reloadCatalogIfChanged();
     syncMenuWindowItems();
 });

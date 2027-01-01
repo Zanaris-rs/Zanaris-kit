@@ -329,6 +329,24 @@ export type UpdateState =
  * or failed update has a tooltip: the label of one that is out or
  * downloading already says all there is.
  */
+/** How often a running kit asks on its own, with nothing else to prompt it: a player may leave it open for days. */
+export const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+/** How soon after one check a window coming to the front, or a wake, asks again. */
+export const UPDATE_RECHECK_MS = 30 * 60 * 1000;
+
+/**
+ * Whether a window coming to the front or a wake from sleep should ask for
+ * the latest release now. A Mac kit is seldom quit: opening it again only
+ * brings the running copy forward, so a release out since the last timed
+ * check went unnoticed for up to six hours. `last` is when the kit last
+ * asked, null before it has; a clock set back counts as due.
+ */
+export function updateCheckDue(last: number | null, now: number, gap: number = UPDATE_RECHECK_MS): boolean {
+    if (last === null) return true;
+    const since = now - last;
+    return since < 0 || since >= gap;
+}
+
 export function updateButton(state: UpdateState): UpdateButton | null {
     switch (state.kind) {
         case 'idle':
