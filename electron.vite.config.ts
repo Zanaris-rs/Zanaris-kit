@@ -17,9 +17,13 @@ const devServer = process.env.PORT ? { port: Number(process.env.PORT), strictPor
 
 // Uses electron-vite's default entry conventions:
 //   src/main/index.ts, src/preload/index.ts, src/renderer/index.html
+// plus a second preload, the Zanaris window's (src/preload/app.ts).
 export default defineConfig({
     main: { plugins: [externalizeDepsPlugin()], define: { __ENGINE_RECIPES__: JSON.stringify(recipes) } },
-    preload: { plugins: [externalizeDepsPlugin()] },
+    preload: {
+        plugins: [externalizeDepsPlugin()],
+        build: { rollupOptions: { input: { index: 'src/preload/index.ts', app: 'src/preload/app.ts' } } }
+    },
     // Every asset ships as a file: the shell's CSP refuses data: images, so a
     // small sprite inlined as one would draw nothing.
     renderer: { plugins: [react(), tailwindcss()], build: { assetsInlineLimit: 0 }, server: devServer }

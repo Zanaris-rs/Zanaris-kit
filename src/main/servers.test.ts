@@ -7,8 +7,12 @@ import type { ServerDef } from '../shared/catalog.ts';
 const catalog = DEFAULT_SERVERS.map(s => ({ ...s }) as ServerDef);
 const ids = (list: readonly ServerDef[]): string[] => list.map(s => s.id);
 
-test('an empty startup list opens the first catalog entry, as a launch always has', () => {
-    assert.deepEqual(ids(startupServers([], catalog)), ['lostcity']);
+test('an empty startup list opens Zanaris, which a launch shows as the Zanaris window', () => {
+    assert.deepEqual(ids(startupServers([], catalog)), ['zanaris']);
+});
+
+test('with Zanaris removed, an empty list opens the first catalog entry', () => {
+    assert.deepEqual(ids(startupServers([], catalog.filter(s => s.id !== 'zanaris'))), ['lostcity']);
 });
 
 test('ids the catalog no longer holds are dropped, and what is left still opens', () => {
@@ -16,7 +20,7 @@ test('ids the catalog no longer holds are dropped, and what is left still opens'
 });
 
 test('a list of only stale ids falls back rather than opening no windows at all', () => {
-    assert.deepEqual(ids(startupServers(['gone', 'also-gone'], catalog)), ['lostcity']);
+    assert.deepEqual(ids(startupServers(['gone', 'also-gone'], catalog)), ['zanaris']);
 });
 
 test('the set is de-duplicated and ordered by the catalog, not by the stored list', () => {
@@ -48,19 +52,19 @@ test('a row carries what Settings draws, and marks the ones a launch opens', () 
 test('with nothing ticked, the row a launch falls back to shows ticked, and held', () => {
     const view = serversView({ catalog, startup: [], openCounts: new Map() });
     const ticked = view.rows.filter(r => r.atStartup);
-    assert.deepEqual(ticked.map(r => r.id), ['lostcity']);
+    assert.deepEqual(ticked.map(r => r.id), ['zanaris']);
     assert.equal(ticked[0]!.onlyStartup, true);
     const two = serversView({ catalog, startup: ['lostcity', 'zanaris'], openCounts: new Map() });
     assert.equal(two.rows.some(r => r.onlyStartup), false, 'with two ticked, either may go');
 });
 
 test('ticking another keeps the fallback that was shown ticked', () => {
-    assert.deepEqual(nextStartup([], catalog, 'zanaris', true), ['lostcity', 'zanaris']);
+    assert.deepEqual(nextStartup([], catalog, 'lostcity', true), ['zanaris', 'lostcity']);
     assert.deepEqual(nextStartup(['zanaris'], catalog, 'zanaris', true), ['zanaris'], 'already ticked');
 });
 
 test('the last server a launch opens cannot be unticked, and any other can', () => {
-    assert.deepEqual(nextStartup([], catalog, 'lostcity', false), ['lostcity']);
+    assert.deepEqual(nextStartup([], catalog, 'zanaris', false), ['zanaris']);
     assert.deepEqual(nextStartup(['zanaris'], catalog, 'zanaris', false), ['zanaris']);
     assert.deepEqual(nextStartup(['lostcity', 'zanaris'], catalog, 'lostcity', false), ['zanaris']);
 });

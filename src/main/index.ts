@@ -70,7 +70,7 @@ import { ShareService, shareDialogs } from './share/service';
 import { cloudflaredInstalled, shareAsset, shareDeps } from './share/electron';
 import { deleteTimer, newCustomId, readSaveInput, restoreTimer, saveTimer, timersFor, type TimersChange } from './timers/defs';
 import { readAlertSound } from './timers/electron';
-import { isRemovable, nextStartup, readNewServerInput, removeQuestion, serversView, startupServers } from './servers';
+import { ZANARIS_ID, isRemovable, nextStartup, readNewServerInput, removeQuestion, serversView, startupServers } from './servers';
 import { appearanceView, closeQuestion, deleteQuestion, editFromWindow, lookFor, readEditing, savesTo, themeChoice, themeMenu, type Editing, type ThemeMenuAction, type ThemeMenuEntry } from './appearance';
 import { swatchPng } from './swatch';
 import { serversMenu, type ServersMenuAction, type ServersMenuEntry } from './servers';
@@ -79,6 +79,9 @@ import { reportUrl } from './report';
 import { MIME, PICTURE_MAX, PictureStore } from './pictures';
 import { presetCards, presetFile, readPreset, type PresetCard } from './presets';
 import { THEME_FILE_EXTENSION, THEME_FILE_MAX, readThemeFile, themeFileName, writeThemeFile } from './themeFile';
+import { createAppWindow, type AppWindow } from './appWindow';
+import { appUrl, isAppCall } from './appRules';
+import { APP_IPC, kitHomeWorld, type KitHello } from '../shared/app';
 
 const log = (msg: string): void => console.log(msg);
 
@@ -1035,9 +1038,116 @@ async function openInSystem(path: string, what: string): Promise<void> {
     if (choice.response === 1) shell.showItemInFolder(path);
 }
 
+// ── the Zanaris window ─────────────────────────────────────────────────────
+
+/** zanaris.rs/play, or the local copy a development run names (`appRules.appUrl`). */
+const ZANARIS_APP_URL = appUrl(process.env);
+
+/**
+ * The one Zanaris window, or none. One, not one per click: it holds the game,
+ * and two would be two logins of one player.
+ */
+let zanaris: AppWindow | null = null;
+/** Whether the Zanaris window holds your home server up (`HomeServerService.acquire`); released when it asks, or when it closes. */
+let zanarisWantsWorld = false;
+
+function releaseZanarisWorld(): void {
+    if (!zanarisWantsWorld) return;
+    zanarisWantsWorld = false;
+    homeServer?.release();
+}
+
+function pushZanarisWorld(): void {
+    if (!zanaris || zanaris.contents.isDestroyed() || !homeServer) return;
+    zanaris.contents.send(APP_IPC.homeWorldChanged, kitHomeWorld(homeServer.view(), zanarisWantsWorld));
+}
+
+/** Brings the Zanaris window forward, or opens it. */
+function openZanaris(): void {
+    const open = zanaris?.window;
+    if (open && !open.isDestroyed()) {
+        if (open.isMinimized()) open.restore();
+        open.show();
+        open.focus();
+        return;
+    }
+    zanaris = createAppWindow({
+        url: ZANARIS_APP_URL,
+        placeFile: join(userData, 'zanaris-window.json'),
+        log,
+        openExternal: url => void shell.openExternal(url),
+        openHomeServer,
+        onClosed: () => {
+            zanaris = null;
+            releaseZanarisWorld();
+            syncMenuWindowItems();
+        }
+    });
+}
+
+/** Your home server's own window: its characters, commands, builds and sharing. An open one is brought forward. */
+function openHomeServer(): void {
+    const open = [...serverWindows.values()].find(sw => sw.state().server.kind === 'singleplayer');
+    if (open) {
+        if (open.window.isMinimized()) open.window.restore();
+        open.window.show();
+        open.window.focus();
+        open.showHomeServer();
+        return;
+    }
+    const server = catalog.list().find(s => s.kind === 'singleplayer');
+    if (server) openServer(server).showHomeServer();
+}
+
+/** The Zanaris window's contents, when it is the one focused: the View menu's Reload and zoom act on it alone. */
+function focusedZanaris(): WebContents | null {
+    const win = zanaris?.window;
+    return win && !win.isDestroyed() && win.isFocused() ? zanaris!.contents : null;
+}
+
+/** Whether a call on the app's bridge is the Zanaris window's own page (`isAppCall`). */
+function fromZanaris(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+    if (!zanaris || event.sender !== zanaris.contents) return false;
+    const frame = event.senderFrame;
+    return isAppCall({ frameOrigin: frame?.origin ?? null, mainFrame: frame !== null && frame === event.sender.mainFrame, app: ZANARIS_APP_URL });
+}
+
+ipcMain.on(APP_IPC.hello, event => {
+    const hello: KitHello | null = fromZanaris(event) ? { version: app.getVersion(), platform: process.platform } : null;
+    event.returnValue = hello;
+});
+ipcMain.handle(APP_IPC.homeWorldGet, event => (fromZanaris(event) && homeServer ? kitHomeWorld(homeServer.view(), zanarisWantsWorld) : null));
+ipcMain.handle(APP_IPC.homeWorldStart, event => {
+    if (!fromZanaris(event) || !homeServer || zanarisWantsWorld) return;
+    zanarisWantsWorld = true;
+    // What happens arrives through the service's own pushes; a failure is its status, not this call's.
+    homeServer.acquire().catch(() => undefined);
+    pushZanarisWorld();
+});
+ipcMain.handle(APP_IPC.homeWorldStop, event => {
+    if (!fromZanaris(event)) return;
+    releaseZanarisWorld();
+    pushZanarisWorld();
+});
+ipcMain.handle(APP_IPC.homeWorldDownload, async event => {
+    if (!fromZanaris(event) || !homeServer) return;
+    const status = homeServer.view().status;
+    // Try again from failed as well: a failed start is retried for the windows already counted.
+    if (status === 'failed' && zanarisWantsWorld) await homeServer.retry().catch(() => undefined);
+    else await homeServer.download().catch(() => undefined);
+});
+ipcMain.handle(APP_IPC.openHomeServer, event => {
+    if (fromZanaris(event)) openHomeServer();
+});
+
 const actions: MenuActions = {
     newWindow: () => {
         const focused = focusedServerWindow();
+        // With no game window in front — the Zanaris window, Settings, or nothing at all — New Window is the Zanaris window.
+        if (!focused) {
+            openZanaris();
+            return;
+        }
         const server = focused ? (catalog.get(focused.state().server.id) ?? focused.state().server) : catalog.list()[0];
         if (!server) {
             void dialog.showMessageBox({ type: 'info', message: 'The server list is empty.', detail: 'Add one in Settings.' });
@@ -1057,6 +1167,12 @@ const actions: MenuActions = {
         log(`[main] server list reloaded: ${catalog.list().length} servers`);
     },
     openSettings: () => openSettings(),
+    openZanaris,
+    reloadZanaris: () => focusedZanaris()?.reload(),
+    zoomZanaris: step => {
+        const contents = focusedZanaris();
+        if (contents) contents.setZoomLevel(step === 0 ? 0 : Math.max(-3, Math.min(3, contents.getZoomLevel() + step)));
+    },
     setWarnOnSwitch,
     setAlwaysOnTop,
     /**
@@ -3900,6 +4016,7 @@ app.whenReady().then(async () => {
     let revision = world.view().revision;
     world.subscribe(() => {
         for (const sw of serverWindows.values()) if (sw.state().server.kind === 'singleplayer') sw.pushState();
+        pushZanarisWorld();
         if (world.view().revision === revision) return;
         revision = world.view().revision;
         followRevision();
@@ -3945,16 +4062,20 @@ app.whenReady().then(async () => {
     // window for. `actions.newWindow` already says so, and says it the same way
     // the File menu does, so the empty list is handed back to it rather than
     // given a second dialog of its own.
-    const opening = startupServers(appState.startupIds(), catalog.list());
-    if (opening.length === 0) actions.newWindow();
-    else for (const server of opening) openServer(server);
+    // Zanaris in the startup set — the set's own default — is the Zanaris
+    // window, not a game window of Zanaris's client; any other server ticked
+    // there opens its game window beside it.
+    for (const server of startupServers(appState.startupIds(), catalog.list())) {
+        if (server.id === ZANARIS_ID) openZanaris();
+        else openServer(server);
+    }
 });
 
 app.on('activate', () => {
     // Settings counts as a window here, agreeing with 'second-instance' below:
     // a dock click with only Settings on screen must surface it, not open a
     // game window underneath it.
-    if (BrowserWindow.getAllWindows().length === 0) actions.newWindow();
+    if (BrowserWindow.getAllWindows().length === 0) openZanaris();
 });
 
 /**
@@ -3963,6 +4084,11 @@ app.on('activate', () => {
  * nothing: the window they were last on, restored if they had minimised it.
  */
 app.on('second-instance', () => {
+    // The Zanaris window is the kit, so a relaunch brings it back when it is open.
+    if (zanaris) {
+        openZanaris();
+        return;
+    }
     const window = (focusedServerWindow() ?? [...serverWindows.values()].at(-1))?.window ?? BrowserWindow.getAllWindows()[0];
     if (!window || window.isDestroyed()) {
         actions.newWindow();
