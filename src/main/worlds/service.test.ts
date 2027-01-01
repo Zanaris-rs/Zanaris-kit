@@ -45,6 +45,10 @@ function fake(): Fake {
             probes.push(`${host}:${port}`);
             return ms;
         },
+        ping: async origin => {
+            probes.push(`ping ${origin}`);
+            return ms;
+        },
         now: () => clock.now
     };
     return { io, fetches, probes, clock, fail: m => { failure = m; }, latency: v => { ms = v; } };
@@ -191,4 +195,58 @@ test('a list that arrives in a shape the kit cannot read is unreadable, not unre
     const f = fake();
     const service = new WorldsService(LOSTCITY, { ...f.io, fetchJson: async () => ({ not: 'a list' }) });
     assert.equal((await service.list()).error, WORLDS_UNREADABLE);
+});
+
+const ZANARIS: WorldsDef = {
+    source: { kind: 'zanaris', url: 'https://zanaris.rs/worlds.json' },
+    template: '{url}/rs2.cgi?lowmem={lowmem}',
+    detail: true,
+    defaultWorld: 1
+};
+
+/** Two Zanaris worlds behind one proxy: the same host, different origins. */
+function zanarisFake(): { io: WorldsIo; measured: string[] } {
+    const measured: string[] = [];
+    const io: WorldsIo = {
+        fetchJson: async url => {
+            if (url === 'https://zanaris.rs/worlds.json') {
+                return [1, 2].map(id => ({ id, name: `World ${id}`, region: 'US-East', members: true, url: `https://w${id}.play.zanaris.rs` }));
+            }
+            return { id: 1, members: true, players: 3, maxPlayers: 30 };
+        },
+        probe: async (host, port) => {
+            measured.push(`tcp ${host}:${port}`);
+            return 270;
+        },
+        ping: async origin => {
+            measured.push(`ping ${origin}`);
+            return origin.includes('w2.') ? 345 : 275;
+        },
+        now: () => 1_000_000
+    };
+    return { io, measured };
+}
+
+test('a Zanaris world is pinged at its own origin, not timed by a connect to the proxy they share', async () => {
+    const f = zanarisFake();
+    const service = new WorldsService(ZANARIS, f.io);
+    await service.list();
+    await service.probeAll('low');
+    assert.deepEqual(f.measured, ['ping https://w1.play.zanaris.rs', 'ping https://w2.play.zanaris.rs']);
+    assert.deepEqual(service.view().worlds.map(w => w.latencyMs), [275, 345]);
+});
+
+test('latencyOf measures one world the way probeAll does, and is null for a world not listed', async () => {
+    const z = zanarisFake();
+    const zanaris = new WorldsService(ZANARIS, z.io);
+    await zanaris.list();
+    assert.equal(await zanaris.latencyOf(2, 'low'), 345);
+    assert.equal(await zanaris.latencyOf(9, 'low'), null);
+    assert.deepEqual(z.measured, ['ping https://w2.play.zanaris.rs']);
+
+    const f = fake();
+    const lostcity = new WorldsService(LOSTCITY, f.io);
+    await lostcity.list();
+    assert.equal(await lostcity.latencyOf(5, 'low'), 40);
+    assert.deepEqual(f.probes, ['w5-2004.lostcity.rs:443'], 'other servers keep the connect probe');
 });
