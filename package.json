@@ -17,7 +17,8 @@
     "stage:engine": "node scripts/stage-engine.mjs",
     "pin:engine": "node scripts/pin-engine.mjs",
     "make:pictures": "electron scripts/make-pictures.mjs",
-    "dist": "node scripts/dist.mjs"
+    "dist": "node scripts/dist.mjs",
+    "mirror:r2": "node scripts/mirror-r2.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
